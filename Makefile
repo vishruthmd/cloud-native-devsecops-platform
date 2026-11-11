@@ -1,7 +1,10 @@
 BACKEND_DIR := application/backend
 FRONTEND_DIR := application/frontend
+COMPOSE_FILE := docker/compose.yaml
+COMPOSE := docker compose -f $(COMPOSE_FILE)
+APP_PORT ?= 8080
 
-.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run lint test clean
+.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs smoke lint test clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -36,6 +39,30 @@ frontend-build: ## Type-check and build the frontend
 
 frontend-run: ## Run the frontend dev server on port 5173
 	cd $(FRONTEND_DIR) && npm run dev
+
+compose-config: ## Validate the Docker Compose file
+	$(COMPOSE) config --quiet
+
+compose-build: ## Build the frontend and backend images
+	$(COMPOSE) build --pull
+
+compose-up: ## Build and start the full stack, waiting for health
+	$(COMPOSE) up -d --build --wait --wait-timeout 180
+
+compose-down: ## Stop the stack, preserving the PostgreSQL volume
+	$(COMPOSE) down
+
+compose-reset: ## Stop the stack and delete the PostgreSQL volume
+	$(COMPOSE) down -v --remove-orphans
+
+compose-ps: ## Show Compose service status
+	$(COMPOSE) ps
+
+compose-logs: ## Follow logs from all Compose services
+	$(COMPOSE) logs -f --tail=100
+
+smoke: ## Run the API smoke test against the Compose frontend
+	./scripts/smoke-api.sh http://localhost:$(APP_PORT)/api
 
 lint: backend-lint frontend-lint ## Lint everything
 

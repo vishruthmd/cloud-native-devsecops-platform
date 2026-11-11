@@ -31,16 +31,34 @@ jsdom 31 do not support Node 20.
 
 ## 2. Docker Engine (required from Milestone 2)
 
-Docker is **not installed on the implementation host yet**. Install it from
-Docker's official repository for your distribution (for Mint, use the matching
-Ubuntu codename, e.g. `noble`):
+Install Docker Engine from Docker's official apt repository. Linux Mint 22.x is
+based on Ubuntu 24.04, so use the `noble` repository even though the Mint
+codename differs. Validated here with Docker Engine 29.9.3 and Compose v5.7.1.
 
 <https://docs.docker.com/engine/install/ubuntu/>
 
 ```bash
-# After installation, allow your user to use Docker without sudo.
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl
+
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
+  docker-buildx-plugin docker-compose-plugin
+
+# Allow your user to use Docker without sudo, then apply the group change
+# in a new shell (or log out and back in).
 sudo usermod -aG docker "$USER"
-# Log out and back in, then verify:
+newgrp docker
+
+# Verify in the new shell:
 docker run --rm hello-world
 docker compose version
 ```
@@ -67,6 +85,29 @@ Start with a single node. Enable monitoring only when Milestone 6 needs it.
 
 ## 4. Run the application locally
 
+Docker Compose is the supported local path. It starts PostgreSQL, runs the
+Alembic migration, waits for the backend to become ready, then starts the
+frontend.
+
+```bash
+# Optional: override demo values or the published port.
+cp docker/.env.example docker/.env
+
+make compose-up
+```
+
+Open <http://localhost:8080> · API docs:
+<http://localhost:8080/api/docs>. Verify CRUD with:
+
+```bash
+make smoke
+```
+
+Stop the stack with `make compose-down` (data is preserved) or
+`make compose-reset` (deletes the PostgreSQL volume).
+
+### Host-run development (optional)
+
 ```bash
 cd application/backend
 uv sync --frozen
@@ -84,19 +125,23 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. Docker Compose (Milestone 2) will become the
-primary local path and will start PostgreSQL for you.
+Open <http://localhost:5173>. This path requires a separately running
+PostgreSQL. The SQLite fallback is documented in the
+[README](../README.md#docker-free-fallback-sqlite).
 
 ## 5. Verification and cleanup
 
 ```bash
-# Application checks
+# Application checks (Node 24 is required for the frontend)
+nvm use 24
 make lint && make test
 
-# Cluster cleanup (when Milestone 4 exists)
+# Compose cleanup
+make compose-down     # keep PostgreSQL data
+make compose-reset    # delete the data volume
+
+# Cluster cleanup (Milestone 4+)
 minikube delete
-# Local images/volumes are removed with the cluster; remove named volumes only
-# if you no longer need local data.
 ```
 
 Never commit `.env` files, kubeconfigs, or credentials.

@@ -1,0 +1,22 @@
+# Keep build context limited to what the image needs.
+.git
+.gitignore
+.venv
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+tests
+*.db
+*.sqlite3
+.env
+.env.*
+Dockerfile
+.dockerignore
+
+# The project metadata references README.md, so keep that one.
+*.md
+!README.md

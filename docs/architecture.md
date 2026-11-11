@@ -31,8 +31,8 @@ Kubernetes workload. The business domain (a task board) is intentionally small.
 |---|---|---|
 | Frontend | React 19 + Vite + TypeScript | Task UI, filters, health badge |
 | Backend | FastAPI (Python 3.12) | REST API, validation, probes, metrics |
-| Database | PostgreSQL 16/17 (M2) | Task persistence, migrations via Alembic |
-| Reverse proxy | Nginx (M2) | Serves the SPA, proxies `/api` to the backend |
+| Database | PostgreSQL 17 | Task persistence, migrations via Alembic |
+| Reverse proxy | Unprivileged Nginx | Serves the SPA, proxies `/api` to the backend |
 
 Local development serves the SPA with Vite and proxies `/api` to
 `http://localhost:8000`. Compose and Kubernetes use the Nginx container so the
@@ -48,7 +48,39 @@ Prometheus ──GET /metrics────▶ Backend
 kubelet ──GET /api/health/live, /api/health/ready──▶ Backend
 ```
 
-## 4. API
+## 4. Local Compose topology
+
+`docker/compose.yaml` is the supported local runtime. It mirrors the Kubernetes
+shape without requiring a cluster.
+
+```text
+Browser :8080
+    │
+    ▼
+frontend (Nginx, UID 101) ──/api──▶ backend (Uvicorn, UID 10001)
+                                          │
+                                          ▼
+                                     postgres :5432 (internal only)
+
+migrate (same backend image, one-shot) ──alembic upgrade head──▶ postgres
+```
+
+| Service | Published | Purpose |
+|---|---|---|
+| `frontend` | `8080` | Production SPA build; same-origin `/api` proxy; `/healthz` |
+| `backend` | none | API, readiness/liveness, OpenAPI; non-root |
+| `migrate` | none | Runs migrations once, then exits before the API starts |
+| `postgres` | none | PostgreSQL 17 with the named volume `task-board_pgdata` |
+
+- `edge` network: frontend ↔ backend.
+- `data` network (internal): backend/migrate ↔ PostgreSQL.
+- Startup order is enforced with health checks:
+  `postgres` → `migrate` completes → `backend` ready → `frontend`.
+- The API never runs migrations at startup. After adding a migration, rerun the
+  one-shot service explicitly.
+- The browser uses one origin, so CORS is not required for normal Compose use.
+
+## 5. API
 
 | Method | Path | Purpose | Success |
 |---|---|---|---|
@@ -68,7 +100,7 @@ kubelet ──GET /api/health/live, /api/health/ready──▶ Backend
   without driver details or stack traces.
 - OpenAPI: `/api/openapi.json`; interactive docs: `/api/docs`.
 
-## 5. Data model
+## 6. Data model
 
 ```text
 tasks
@@ -84,7 +116,7 @@ tasks
 `Enum(native_enum=False)` so the schema is portable to SQLite for tests. Index:
 `ix_tasks_status`. Migration: `migrations/versions/0001_create_tasks.py`.
 
-## 6. Configuration
+## 7. Configuration
 
 | Variable | Default | Used by |
 |---|---|---|
@@ -94,11 +126,16 @@ tasks
 | `LOG_LEVEL` | `info` | API logging |
 | `DB_CONNECT_TIMEOUT` | `3` | PostgreSQL connection timeout |
 | `VITE_API_BASE_URL` | `/api` | Frontend build/runtime |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `taskboard` | Compose PostgreSQL and derived `DATABASE_URL` |
+| `APP_PORT` | `8080` | Host port for the Compose frontend |
+| `BACKEND_UPSTREAM` | `backend:8000` | Nginx `/api` proxy target |
+| `GIT_SHA` / `APP_VERSION` | `local` / `0.1.0` | Local image metadata; CI replaces `GIT_SHA` |
 
 Real values belong in untracked `.env` files or Kubernetes Secrets/ConfigMaps.
-The defaults are local demo placeholders, not production credentials.
+Compose reads `docker/.env` (ignored); `docker/.env.example` holds demo-only
+placeholders. The defaults are not production credentials.
 
-## 7. Delivery design
+## 8. Delivery design
 
 1. PRs run lint, tests, builds, and filesystem/config scans.
 2. Pushes to `main` build images and scan them with Trivy.
@@ -111,7 +148,7 @@ The defaults are local demo placeholders, not production credentials.
 6. Rollback = revert the Git commit or set the values to a previously published
    immutable tag.
 
-## 8. Observability design
+## 9. Observability design
 
 - Backend exposes `/metrics` (Milestone 6) for request count, latency, and error
   rate.
@@ -120,7 +157,7 @@ The defaults are local demo placeholders, not production credentials.
 - Dashboards are only claimed working once Prometheus targets are UP and panels
   show collected data.
 
-## 9. Key decisions and trade-offs
+## 10. Key decisions and trade-offs
 
 See the decision table in
 [implementation-plan.md](implementation-plan.md#decisions). Notable trade-offs:

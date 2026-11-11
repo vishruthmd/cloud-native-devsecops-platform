@@ -4,35 +4,38 @@ This is the working plan for the Cloud-Native DevSecOps Delivery Platform. It
 mirrors the PRD milestones, records decisions, and states what has actually been
 validated. Update it whenever a milestone changes.
 
-## Current status snapshot (2026-11-11)
+## Current status snapshot (2026-11-12)
 
-- Milestone 1 is complete. Commits `97bddbc` (baseline) and `daac7f2` (strict
-  dev port) are pushed to `main` at
+- Milestones 1–2 are complete. Milestone 1 commits `97bddbc`, `daac7f2`, and
+  `3ead9fb` are on `main` at
   <https://github.com/vishruthmd/cloud-native-devsecops-platform> (public).
 - Validated: `ruff`, 14 `pytest` tests, `oxlint`, 4 Vitest tests, TypeScript +
-  Vite production build, Alembic on SQLite, and CRUD via curl through the Vite
-  proxy.
-- Docker-free local run: `make backend-run-sqlite` plus `make frontend-run`
-  (run `nvm use 24` first). Dev servers were stopped before handoff.
-- Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3. Docker, Minikube,
-  kubectl, and Helm are **not installed**.
-- `application/backend/dev.db` is a temporary SQLite smoke database, not the
-  target runtime. PostgreSQL arrives in Milestone 2.
-- Next: Milestone 2. Installing Docker Engine requires `sudo` approval.
+  Vite production build, Alembic migrations against PostgreSQL 17, full CRUD
+  through the Compose/Nginx entry point, persistence across restart and plain
+  `down`/`up`, clean-volume startup, non-root runtime users, and image hygiene.
+- Docker Engine 29.9.3 and Compose v5.7.1 are installed. The `downforce` user
+  was added to the `docker` group; existing shells need `newgrp docker` or a
+  re-login (validation here used `sg docker`). Minikube, kubectl, and Helm are
+  not installed yet.
+- Compose is the supported local runtime: `make compose-up`, `make smoke`,
+  `make compose-down`. SQLite remains a test/smoke-only Docker-free fallback.
+- Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3.
+- Next: Milestone 3. CI will reuse the validated smoke script and container
+  images; PostgreSQL and migration checks become CI jobs.
 
 ## 1. Repository state and assumptions
 
-- The repository started empty apart from the PRD. It is initialized as a Git
-  repository on `main`; no history exists yet.
+- The repository started empty apart from the PRD and is now a Git repository
+  on `main` with Milestones 1–2 implemented.
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
-  0.7.3, Node 24.22.3 (installed via nvm), Git 2.43.
-- Docker, Minikube, kubectl, and Helm are **not installed yet**. They are
-  required from Milestones 2/4 and will be introduced with documented,
-  reproducible host steps.
-- No GitHub remote exists yet, so CI/publishing will be authored and
-  statically validated; real runs require a remote and repository secrets.
+  0.7.3, Node 24.22.3 (installed via nvm), Git 2.43, Docker Engine 29.9.3,
+  Compose v5.7.1.
+- Minikube, kubectl, and Helm are **not installed yet**. They are required from
+  Milestone 4 and will be introduced with documented, reproducible host steps.
+- The public GitHub remote exists; CI/publishing still needs workflow files,
+  repository permissions, and secrets verified in Milestone 3.
 
 ## 2. Target architecture
 
@@ -72,6 +75,12 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D12 | Terraform stays optional unless a genuine cost-free resource appears | PRD §5.3 |
 | D13 | PostgreSQL runs in-cluster with a PVC for the demo | No paid managed database |
 | D14 | Argo CD syncs `helm/task-board`; CI only changes values, never runs `helm upgrade` | Preserves Git as the deployment source of truth |
+| D15 | Compose publishes only the frontend on port `8080`; backend and PostgreSQL stay internal | Single browser origin, fewer exposed ports, mirrors Kubernetes |
+| D16 | A one-shot `migrate` service runs `alembic upgrade head`; the API never auto-migrates | One migration owner; maps to a Kubernetes Job/initContainer in M4 |
+| D17 | Compose uses `postgres:17-alpine` with a named volume; SQLite stays test/smoke-only | Consistent with the target database and D10 |
+| D18 | Frontend runs unprivileged Nginx on `8080` with an envsubst upstream | Non-root runtime and reusable config for Compose and Helm |
+| D19 | Base images are pinned to exact tags (digests where practical) and documented | Reproducible builds; avoids floating `latest` |
+| D20 | A shared `scripts/smoke-api.sh` validates CRUD through the public entry point | Reused by M2 Compose, M3 CI, and M4 cluster checks |
 
 ## 3. Milestones
 
@@ -104,20 +113,40 @@ curl http://localhost:8000/api/health        # via Vite proxy too
 # create → list → patch → delete verified with curl (HTTP 201/200/204/404)
 ```
 
-Remaining for M2: run the Alembic migration against real PostgreSQL and verify
-the UI against it.
+### Milestone 2 — Docker and Compose ✅
 
-### Milestone 2 — Docker and Compose ⏳
+Execution plan and validation record:
+[milestone-2-plan.md](milestone-2-plan.md) (topology, file map, image design,
+and work order).
 
-- [ ] Backend Dockerfile: multi-stage, `uv sync --frozen --no-dev`, non-root.
-- [ ] Frontend Dockerfile: build stage + Nginx runtime, non-root, `/api` proxy.
-- [ ] `docker/compose.yaml`: frontend, backend, PostgreSQL, health checks,
-      named volume, migrations before API start.
-- [ ] `.dockerignore` files; image metadata labels; no secrets baked in.
-- [ ] Validate full CRUD through Compose; document SQLite fallback removal from
-      the primary docs.
+- [x] Install Docker Engine 29.9.3 + Compose v5.7.1 (owner approved).
+- [x] Backend Dockerfile: multi-stage, `uv sync --frozen --no-dev`, non-root
+      UID 10001.
+- [x] Frontend Dockerfile: Node build stage + unprivileged Nginx runtime,
+      UID 101, `/api` proxy and `/healthz`.
+- [x] `docker/compose.yaml`: frontend, backend, one-shot migrate service,
+      PostgreSQL 17, health checks, internal networks, named volume, ordering.
+- [x] `.dockerignore` files; OCI labels; no `.env`, `dev.db`, tests, or dev
+      dependencies in the backend image.
+- [x] `scripts/smoke-api.sh`, Makefile Compose targets, validation evidence.
+- [x] Full CRUD through Compose; Compose is the primary local path; SQLite is a
+      documented fallback.
 
-Exit criteria: `docker compose up` yields a working app; FR-01/FR-02 met.
+Validated on 2026-11-12:
+
+```bash
+docker compose -f docker/compose.yaml config --quiet
+docker compose -f docker/compose.yaml build --pull
+docker compose -f docker/compose.yaml up -d --wait --wait-timeout 180
+./scripts/smoke-api.sh http://localhost:8080/api
+# migration 0001_create_tasks applied before backend start
+# CRUD headers: 201 / 200 / 204 / 404; camelCase timestamps present
+# data survives postgres restart and plain down/up
+# clean-volume startup applies the migration and serves an empty list
+# backend UID 10001, frontend UID 101, runtime deps resolve from /app/.venv
+```
+
+Exit criteria met: `docker compose up` yields a working app; FR-01/FR-02 met.
 
 ### Milestone 3 — GitHub Actions CI ⏳
 
@@ -173,11 +202,13 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 |---|---|---|
 | Backend lint/format | `uv run ruff check . && uv run ruff format --check .` | every change |
 | Backend tests | `uv run pytest` | every change |
-| Migration | `uv run alembic upgrade head` (SQLite now, PostgreSQL in M2/CI) | M1+ |
-| Frontend lint | `npm run lint` | every change |
-| Frontend tests | `npm test` | every change |
-| Frontend build | `npm run build` | every change |
-| Compose | `docker compose config && docker compose up` | M2+ |
+| Migration | `uv run alembic upgrade head`; Compose `migrate` service | M1+ |
+| Frontend lint | `npm run lint` (Node 24) | every change |
+| Frontend tests | `npm test` (Node 24) | every change |
+| Frontend build | `npm run build` (Node 24) | every change |
+| Compose config/build | `docker compose -f docker/compose.yaml config --quiet && ... build --pull` | every Compose change |
+| Compose runtime | `make compose-up && make smoke` | every Compose change |
+| Persistence | restart postgres and plain `down`/`up`, then fetch a task | M2+ |
 | Helm | `helm lint`, `helm template`, `kubectl apply --dry-run=server` | M4+ |
 | Cluster smoke | CRUD through port-forward/ingress | M4+ |
 | GitOps | Argo sync/drift/rollback scenario | M5+ |
@@ -187,8 +218,8 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 
 | Risk | Mitigation |
 |---|---|
-| Laptop RAM (15 GiB, ~5–8 GiB free) | single-node Minikube; enable monitoring only when needed |
-| Docker/Minikube install requires sudo | explicit approval before host changes; document manual steps |
+| Laptop RAM (15 GiB, ~4–8 GiB free) | build sequentially; single-node Minikube; monitoring only when needed |
+| Minikube/Helm install requires sudo or new packages | explicit approval before host changes; document manual steps |
 | GHCR pull failures | public images/packages for demo; document pull secrets |
 | GitOps publish loop | deployment-only commits excluded from build triggers |
 | Local LoadBalancer absent | port-forward or tested ingress |
@@ -197,9 +228,11 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 
 ## 6. Decisions requiring owner approval
 
-1. **Docker Engine installation** on this Linux host (sudo/apt) in Milestone 2.
+1. ~~**Docker Engine installation** on this Linux host.~~ Approved and complete
+   on 2026-11-12 (Engine 29.9.3, Compose v5.7.1).
 2. **GitHub remote** creation and repository visibility (public is assumed for
-   free GHCR/CI usage). CI files will be authored regardless.
+   free GHCR/CI usage). The remote already exists; CI permissions/secrets will
+   be confirmed in Milestone 3.
 3. **Minikube driver** (Docker preferred per PRD) and cluster resource profile in
    Milestone 4.
 4. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
