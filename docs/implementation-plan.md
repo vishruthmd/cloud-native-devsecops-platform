@@ -4,6 +4,22 @@ This is the working plan for the Cloud-Native DevSecOps Delivery Platform. It
 mirrors the PRD milestones, records decisions, and states what has actually been
 validated. Update it whenever a milestone changes.
 
+## Current status snapshot (2026-11-11)
+
+- Milestone 1 is complete. Commits `97bddbc` (baseline) and `daac7f2` (strict
+  dev port) are pushed to `main` at
+  <https://github.com/vishruthmd/cloud-native-devsecops-platform> (public).
+- Validated: `ruff`, 14 `pytest` tests, `oxlint`, 4 Vitest tests, TypeScript +
+  Vite production build, Alembic on SQLite, and CRUD via curl through the Vite
+  proxy.
+- Docker-free local run: `make backend-run-sqlite` plus `make frontend-run`
+  (run `nvm use 24` first). Dev servers were stopped before handoff.
+- Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3. Docker, Minikube,
+  kubectl, and Helm are **not installed**.
+- `application/backend/dev.db` is a temporary SQLite smoke database, not the
+  target runtime. PostgreSQL arrives in Milestone 2.
+- Next: Milestone 2. Installing Docker Engine requires `sudo` approval.
+
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD. It is initialized as a Git
