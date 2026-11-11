@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    strictPort: true,
     // Local development: forward API calls to the FastAPI process.
     // Docker Compose and Kubernetes use a reverse proxy instead.
     proxy: {
