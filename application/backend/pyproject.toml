@@ -1,0 +1,45 @@
+[project]
+name = "task-board-api"
+version = "0.1.0"
+description = "REST API for the DevOps Task Board demo application"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "alembic>=1.20,<2.0",
+    "fastapi>=0.162,<1.0",
+    "psycopg[binary]>=3.3,<4.0",
+    "pydantic>=2.14,<3.0",
+    "pydantic-settings>=2.16,<3.0",
+    "sqlalchemy>=2.1,<2.2",
+    "uvicorn[standard]>=0.54,<1.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16,<3.0",
+    "pytest>=9.2,<10.0",
+    "ruff>=0.17,<1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+ignore = ["B008"] # FastAPI's Depends() in argument defaults
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.ruff.format]
+quote-style = "double"
