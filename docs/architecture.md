@@ -19,12 +19,17 @@ PR ──▶ CI validation ──▶ merge to main ──▶ build + scan ──
                                                   Argo CD ──▶ Minikube
                                                                   │
                                                                   ▼
-                                                         Prometheus / Grafana
+                                                         Prometheus / Grafana (M6–M7)
 ```
 
-In the M5 target state, Argo CD reconciles the Helm chart from Git, and Minikube
-pulls the referenced immutable image from GHCR. Argo CD is not installed yet at
-this commit; installing and configuring it is the M5 implementation step.
+Argo CD v3.6.4 is installed non-HA in the `argocd` namespace and reconciles the
+`helm/task-board` chart from `main` into the `task-board` namespace; Minikube
+pulls the referenced immutable images from GHCR. The Application was last
+observed `Synced`/`Healthy` at revision `5f59a7e…` on 2026-12-09T18:41:27Z, with
+the backend and frontend on `sha-29d01e4…`. Argo CD is bootstrapped manually and
+does not manage its own installation. Operations are in
+[argocd-gitops.md](argocd-gitops.md); local evidence is in
+[m5-validation.md](m5-validation.md).
 
 ## 2. Application components
 
@@ -81,12 +86,24 @@ migrate (same backend image, one-shot) ──alembic upgrade head──▶ postg
   one-shot service explicitly.
 - The browser uses one origin, so CORS is not required for normal Compose use.
 
-## 5. Kubernetes topology (M4)
+## 5. Kubernetes topology (M4/M5)
 
-`helm/task-board` deploys the same workload to Minikube as release `task-board`
-in namespace `task-board`. The values contract is `.backend.image.tag` and
+`helm/task-board` renders the workload; the Argo CD Application
+`task-board` in the `argocd` namespace is the steady-state owner. It tracks
+`main` at path `helm/task-board` with release name `task-board` in namespace
+`task-board`. The values contract is `.backend.image.tag` and
 `.frontend.image.tag`; both reference published immutable `sha-<full SHA>`
 images.
+
+```text
+namespace argocd: Argo CD v3.6.4 (manual bootstrap, not self-managed)
+    │ Application task-board watches GitHub: helm/task-board @ main
+    ▼
+namespace task-board: eight chart resources
+    │ pull immutable sha-<full SHA>
+    ▼
+GHCR backend/frontend images
+```
 
 ```text
 Browser :8080
@@ -127,6 +144,14 @@ PostgreSQL StatefulSet (UID 999)
   demo-only.
 - Deployment steps are in [kubernetes-deployment.md](kubernetes-deployment.md);
   local Minikube evidence is in [m4-validation.md](m4-validation.md).
+- Adoption and ownership: the Application adopted the existing Helm release
+  without `helm uninstall` and tracks eight resources (ConfigMap, Secret, three
+  Services, two Deployments, and the StatefulSet). The PVC
+  `data-task-board-postgresql-0` comes from the StatefulSet's
+  `volumeClaimTemplates` and is not tracked by Argo CD. Helm history remains at
+  revision 4 as a frozen audit record, but Helm is no longer the operational
+  owner; do not run `helm upgrade`, `helm rollback`, or `helm uninstall` without
+  owner approval. Operations are in [argocd-gitops.md](argocd-gitops.md).
 
 ## 6. API
 
@@ -185,8 +210,10 @@ placeholders. The defaults are not production credentials.
 
 ## 9. Delivery design
 
-M3 implements the GitHub Actions half of this flow. M4 adds the Helm chart and
-local Minikube deployment; Argo CD reconciliation is M5.
+M3 implements the GitHub Actions half of this flow, M4 adds the Helm chart and
+local Minikube deployment, and M5 implements Argo CD reconciliation. The M5
+branch is validated locally; its pull request is pending, and no merge or remote
+check result is claimed.
 
 1. PRs run `ci.yaml`: backend lint/tests, a PostgreSQL migration and API smoke
    test, frontend lint/tests/build, an amd64 Docker build with a Trivy image
@@ -199,7 +226,7 @@ local Minikube deployment; Argo CD reconciliation is M5.
    `ubuntu-24.04-arm` (arm64). Each platform image is scanned with Trivy before
    it is pushed as `sha-<full SHA>-amd64` or `sha-<full SHA>-arm64`. A merge job
    combines the scanned platform images into the multi-arch
-   `sha-<full SHA>` manifest. QEMU is not used. The M4 chart deploys these
+   `sha-<full SHA>` manifest. QEMU is not used. The chart deploys these
    published immutable images.
 4. Only the `publish` and `merge` jobs receive `packages: write`; PR workflows
    never log in to GHCR and never push. `update-gitops` is the only job with
@@ -211,16 +238,19 @@ local Minikube deployment; Argo CD reconciliation is M5.
    `.backend.image.tag` and `.frontend.image.tag` and commits as
    `github-actions[bot]`. Build and Publish run
    [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
-   exercised the path; bot commit `5f59a7e` changed only the values file and set
-   both tags to `sha-29d01e4…`.
+   exercised the path; bot commit `5f59a7e` changed only the values file, set
+   both tags to `sha-29d01e4…`, and triggered zero workflow runs for that
+   commit.
 6. Loop prevention: `build-publish.yaml` ignores `helm/**`, `argocd/**`,
    `docs/**`, and Markdown-only pushes; the bot commit ends in `[skip ci]`. A
    deploy-key push is an external SSH push and can trigger workflows, so both
    guards are required, not optional.
-7. Argo CD reconciles the Helm chart from Git; installing and configuring it is
-   the M5 implementation step, and it is not running yet at this commit. The M4
-   chart and the active values update are ready for it. `kubectl` edits are
-   drift and are reverted (or demonstrated and reconciled).
+7. Argo CD v3.6.4 reconciles the Helm chart from Git and is the steady-state
+   owner of the adopted release. It watches `helm/task-board` on `main`, renders
+   the chart, and applies the eight resources. The Application itself is
+   bootstrapped manually and is not self-managed. `kubectl` edits are drift and
+   are reverted (or demonstrated and reconciled). Argo CD consumed bot commit
+   `5f59a7e` as desired state after `update-gitops` wrote the image tags.
 8. Deployment uses the immutable full-SHA tag; `latest` is never produced.
 9. Rollback = revert the Git commit or set the values to a previously published
    immutable tag.
@@ -239,11 +269,22 @@ Ready, CRUD smoke through port-forward, and PVC persistence across a PostgreSQL
 pod restart. No M4 PR or remote validation is claimed; the local evidence is in
 [m4-validation.md](m4-validation.md).
 
+M5 was validated locally on 2026-12-09. Argo CD v3.6.4 was installed non-HA on
+Kubernetes v1.37.0, and its seven pods were Running with zero restarts. It
+adopted the existing release without `helm uninstall`: eight resources were
+tracked, the PostgreSQL PVC stayed `Bound` at 1 GiB, and Helm history remained at
+revision 4 but frozen. A Git change set `LOG_LEVEL=debug` and synced; the revert
+restored `info`; a manual scale to two frontend replicas self-healed to one; a
+Git rollback to the M3 tags (`sha-3b6ba4b…`) passed smoke and was reverted. The
+final state was `Synced`/`Healthy` on `5f59a7e…` with `sha-29d01e4…` images. The
+M5 PR is pending; branch protection and the eight required checks were unchanged.
+Full local evidence is in [m5-validation.md](m5-validation.md).
+
 ## 10. Observability design
 
 - Backend exposes `/metrics` (Milestone 6) for request count, latency, and error
   rate.
-- Kubernetes/node metrics come from the cluster's Prometheus installation.
+- Kubernetes/node metrics will come from the M6 Prometheus installation.
 - Probes feed pod readiness/restart panels.
 - Dashboards are only claimed working once Prometheus targets are UP and panels
   show collected data.

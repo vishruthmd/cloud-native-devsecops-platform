@@ -5,13 +5,15 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–4 are complete and validated end-to-end, including
-> the Helm chart, the Minikube deployment, full CRUD, PostgreSQL PVC
-> persistence, and the trusted `main` publish of the M4 images. Milestone 5 —
-> Argo CD GitOps — is next. Docker Compose remains the primary local runtime.
-> See [docs/implementation-plan.md](docs/implementation-plan.md) for the live
-> plan, [docs/m3-validation.md](docs/m3-validation.md) for the M3 evidence, and
-> [docs/m4-validation.md](docs/m4-validation.md) for the M4 evidence.
+> **Status:** Milestones 1–5 are complete and validated locally. M5 installed
+> Argo CD v3.6.4, adopted the existing `task-board` Helm release, and validated
+> Git sync, drift self-heal, and Git rollback on Minikube. The M5 pull request is
+> pending; no merge or remote check result is claimed. Milestone 6 — Prometheus
+> and Grafana monitoring — is next. Docker Compose remains the primary local
+> runtime. See [the implementation plan](docs/implementation-plan.md), [the M5
+> plan](docs/milestone-5-plan.md), [Argo CD operations](docs/argocd-gitops.md),
+> [M5 validation](docs/m5-validation.md), and the [M3](docs/m3-validation.md) and
+> [M4](docs/m4-validation.md) evidence.
 
 ## What works today
 
@@ -30,29 +32,30 @@ Minikube — with no paid cloud infrastructure.
 | Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + local + remote passed; HIGH/CRITICAL gate |
 | Docker image builds + Trivy image scans (amd64/arm64) | ✅ amd64/arm64 built, scanned, and published |
 | GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ trusted `main` publishes validated (M3 and M4); no `latest` |
-| Argo CD and monitoring | ⏳ Milestones 5–7 |
+| Automated image-tag GitOps commit (`update-gitops`, deploy-key bypass) | ✅ active; run 48364284636 validated |
+| Argo CD GitOps (v3.6.4): adopted Helm release, automated sync, drift self-heal, Git rollback | ✅ implemented + locally validated; M5 PR pending |
+| Prometheus/Grafana monitoring | ⏳ Milestones 6–7 |
 
 ## Architecture
 
 ```text
-Developer ──push/PR──▶ GitHub ──▶ GitHub Actions ──▶ GHCR (immutable SHA tags)
+Developer ──push/PR──▶ GitHub (repo + Actions) ──▶ GHCR (immutable SHA tags)
+                             │                              │
+                             │ helm/task-board @ main       │ pull
+                             ▼                              ▼
+                   Minikube: Argo CD (installed) ──▶ task-board namespace
                                                         │
-                                                        ▼
-                                              GitOps config (Helm values)
-                                                        │
-                                                        ▼
-                              Minikube: Argo CD ──▶ Helm release
-                                                        │
-                              ┌─────────────────────────┼───────────────────────┐
-                              ▼                         ▼                       ▼
-                         React (Nginx) ──/api──▶ FastAPI ────────────────▶ PostgreSQL
-                                                    │
-                                              /metrics + probes
-                                                    │
-                                             Prometheus ──▶ Grafana
+                          ┌─────────────────────────────┼───────────────────────┐
+                          ▼                             ▼                       ▼
+                     React (Nginx) ──/api──▶ FastAPI ────────────────▶ PostgreSQL
+                                                │
+                                          /metrics + probes
+                                                │
+                                         Prometheus ──▶ Grafana (M6–M7)
 ```
 
-More detail: [docs/architecture.md](docs/architecture.md).
+Argo CD v3.6.4 reconciles the chart from Git; it is not a future step. Details
+are in [docs/architecture.md](docs/architecture.md).
 
 ## Repository layout
 
@@ -63,9 +66,9 @@ application/
 docs/          Architecture, setup, milestone plans, operations
 docker/        Compose topology and local environment template
 scripts/       Shared smoke-test scripts
-helm/          Task Board Helm chart and local Minikube deployment (M4)
-argocd/        Argo CD Applications (Milestone 5)
-observability/ Prometheus/Grafana configuration (Milestone 6)
+helm/          Task Board Helm chart (M4); Argo CD renders it in M5
+argocd/        Pinned Argo CD install and the task-board Application (M5)
+observability/ Prometheus/Grafana configuration (Milestone 6, planned)
 .github/       GitHub Actions workflows (CI, security scan, build/publish)
 ```
 
@@ -142,38 +145,88 @@ uv run uvicorn app.main:app --reload --port 8000
 
 Then start the frontend with `make frontend-run`.
 
-## Run it on Minikube (M4)
+## Run it on Minikube (M4/M5)
 
 Prerequisites: Docker, Minikube v1.39.0 with Kubernetes v1.37.0, kubectl
-v1.37.4, and Helm v3.22.2. See the
-[Kubernetes deployment guide](docs/kubernetes-deployment.md) for chart values,
-persistence, troubleshooting, and validation details, plus the
-[Linux](docs/setup-linux.md) or [macOS](docs/setup-macos.md) setup guide.
+v1.37.4, Helm v3.22.2 for a fresh manual install, and Argo CD v3.6.4 for GitOps
+reconciliation. See the [Kubernetes deployment guide](docs/kubernetes-deployment.md)
+for chart values, persistence, Argo CD ownership, troubleshooting, and
+validation details, plus the [Linux](docs/setup-linux.md) or
+[macOS](docs/setup-macos.md) setup guide.
 
 ```bash
 minikube start --driver=docker --cpus=2 --memory=4096 --disk-size=20g --kubernetes-version=v1.37.0
-helm install task-board helm/task-board -n task-board --create-namespace --wait --timeout 10m
-kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board
 ```
 
-Open <http://localhost:8080>. In another terminal, run the shared CRUD smoke
-test through the frontend proxy:
+A fresh cluster can still be bootstrapped directly with Helm:
 
 ```bash
+helm install task-board helm/task-board -n task-board --create-namespace --wait --timeout 10m
+```
+
+The supported M5 steady state is Argo CD, which adopts an existing release or
+installs the chart from Git. Do not keep operating the release with Helm after
+adoption.
+
+### GitOps with Argo CD (M5)
+
+Install the pinned non-HA Argo CD v3.6.4, wait for its control plane, then apply
+the bootstrap Application:
+
+```bash
+kubectl apply --server-side --force-conflicts -k argocd/install
+kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+kubectl -n argocd rollout status deployment/argocd-server --timeout=300s
+kubectl apply -f argocd/applications/task-board.yaml
+```
+
+The Application tracks `main`, path `helm/task-board`, release name
+`task-board`, and destination namespace `task-board`, with automated sync,
+prune, self-heal, and `CreateNamespace=true`. In this environment it adopted the
+existing Helm release without reinstalling it. Eight resources are tracked; the
+PostgreSQL PVC is not tracked by Argo CD, and Helm history remains as a frozen
+audit record. Helm is no longer the operational owner.
+
+Port-forward the Argo CD server on 8081 (the frontend uses 8080):
+
+```bash
+kubectl -n argocd port-forward svc/argocd-server 8081:443
+```
+
+Open <https://localhost:8081> with the self-signed certificate. Retrieve the
+admin password into a shell variable only; never echo, paste, or commit it. See
+[Argo CD operations](docs/argocd-gitops.md) for login, sync, drift, and rollback
+procedures.
+
+Port-forward the application on 8080 and run the shared CRUD smoke test as
+before:
+
+```bash
+kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board
 ./scripts/smoke-api.sh http://localhost:8080/api
 ```
 
-Port-forward is the supported host path in M4; there is no ingress or TLS. To
-clean up:
+Port-forward is the supported host path; there is no ingress or TLS.
+
+To clean up, delete the Application without cascading to the workloads, then
+remove Argo CD separately. Only delete the application namespace and PVC when
+data loss is intended:
 
 ```bash
-helm uninstall task-board -n task-board   # keeps the PostgreSQL PVC
+kubectl delete -f argocd/applications/task-board.yaml  # Application record only; keeps workloads and PVC
+# alternative with the CLI:
+# argocd app delete task-board --cascade=false
+kubectl delete namespace argocd
+
+# Intentional data loss only:
 kubectl delete pvc data-task-board-postgresql-0 -n task-board
 kubectl delete namespace task-board
 ```
 
-Delete the PVC and namespace explicitly when a clean reinstall is intended. See
-the [deployment guide](docs/kubernetes-deployment.md) for the full cleanup and
+Do not run `helm uninstall` on the adopted release. If you installed with Helm
+and never adopted it in Argo CD, `helm uninstall task-board -n task-board`
+remains valid and retains the PostgreSQL PVC. See the
+[deployment guide](docs/kubernetes-deployment.md) for the full cleanup and
 troubleshooting procedure.
 
 ## Quality checks
@@ -223,6 +276,9 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
 - [Milestone 4 execution plan](docs/milestone-4-plan.md)
 - [Kubernetes deployment guide](docs/kubernetes-deployment.md)
 - [M4 validation record](docs/m4-validation.md)
+- [Milestone 5 execution plan](docs/milestone-5-plan.md)
+- [Argo CD operations and rollback](docs/argocd-gitops.md)
+- [M5 validation record](docs/m5-validation.md)
 - [CI/CD operations](docs/ci-cd.md)
 - [Security policy](docs/security.md)
 - [Architecture and decisions](docs/architecture.md)
@@ -238,9 +294,14 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
 - Application containers run as non-root with read-only root filesystems;
   writable paths are limited to the PostgreSQL PVC and scoped `emptyDir` mounts.
 - No image-pull secret is needed: the GHCR backend and frontend packages are
-  public and anonymously pullable.
-- M4 requires no repository secrets. Workflows use the built-in `GITHUB_TOKEN`
-  with least-privilege, per-job permissions.
+  public and anonymously pullable. Argo CD clones the public repository over
+  HTTPS anonymously and stores no repository credential.
+- Pull-request workflows require no repository secrets and use the built-in
+  `GITHUB_TOKEN` with least-privilege, per-job permissions. The trusted `main`
+  GitOps push uses only the `GITOPS_DEPLOY_KEY` write deploy key.
+- The Argo CD admin password is read into a shell variable only; it is never
+  committed, echoed, or logged.
 - No paid runners: CI/CD uses standard GitHub-hosted runners, including native
-  arm64 runners for public repositories.
+  arm64 runners for public repositories. Argo CD runs non-HA on local Minikube
+  and adds no paid resource.
 - Local compute, disk, and third-party free-tier policies still apply.
