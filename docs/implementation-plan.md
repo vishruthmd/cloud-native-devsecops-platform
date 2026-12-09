@@ -298,10 +298,13 @@ multi-arch images. M3 is complete.
       resources, security contexts, non-root, read-only FS where possible.
 - [x] PostgreSQL in-cluster as a single-replica StatefulSet with a 1 GiB PVC;
       data survives pod deletion.
-- [x] Host access via `kubectl port-forward`; cleanup/uninstall documented.
-      Ingress is deferred.
-- [x] `helm lint`/`helm template` validation; Minikube deploy, full CRUD smoke,
-      rollout, and upgrade validated.
+- [x] Minikube deploy: `helm install --wait` reached 3 Ready pods with the PVC
+      Bound at 1 GiB.
+- [x] Full CRUD smoke through `kubectl port-forward`.
+- [x] `helm upgrade` reached revision 2; a backend rollout restart re-ran the
+      migration init container.
+- [x] Cleanup/uninstall retained the PVC; PVC and namespace deletion followed
+      by a clean reinstall succeeded.
 - [x] M4 deployment, setup, architecture, and validation docs updated.
 - [ ] M4 PR reviewed and merged; remote PR checks pending.
 - [ ] Optional `helm` CI check added to branch-protection required checks.

@@ -15,6 +15,10 @@ Workflows live in `.github/workflows/`:
 | Security Scan | `security-scan.yaml` | `trivy-fs` |
 | Build and Publish | `build-publish.yaml` | `preflight`, `publish`, `merge`, `update-gitops` |
 
+The CI `helm` job installs Helm v3.22.2 from the official release archive with
+SHA-256 checksum verification, then runs `helm lint helm/task-board` and
+`helm template task-board helm/task-board --namespace task-board`.
+
 ```text
 pull_request
     ├─ ci.yaml
@@ -92,7 +96,7 @@ Pull requests cannot publish images because of four independent boundaries:
 3. **Reference guard.** Every job in `build-publish.yaml` requires
    `github.ref == 'refs/heads/main'`. A manual dispatch from a feature branch
    skips every publish job.
-4. **No secrets.** M3 stores no registry or cloud credentials. The only
+4. **No secrets.** The pipeline stores no registry or cloud credentials. The only
    credential is the per-job `GITHUB_TOKEN`; PR workflows request no
    `packages: write`, and fork PR tokens are read-only regardless of the
    requested permissions.
@@ -238,12 +242,9 @@ The applied configuration requires these status checks on `main`:
 | `compose-config` | `ci.yaml` | `docker compose -f docker/compose.yaml config --quiet` |
 | `trivy-fs` | `security-scan.yaml` | Filesystem, secret, and misconfiguration scan |
 
-`ci.yaml` also runs a `helm` job. It installs Helm v3.22.2 from the official
-release archive with SHA-256 checksum verification, runs
-`helm lint helm/task-board`, and renders the chart with
-`helm template task-board helm/task-board --namespace task-board`. The job runs
-on every pull request and `main` push, but the `helm` check is not part of the
-applied branch-protection rule; the seven checks above remain the required set.
+`ci.yaml` also runs the `helm` job described above. It runs on every pull
+request and `main` push, but the `helm` check is not part of the applied
+branch-protection rule; the seven checks above remain the required set.
 If the owner wants chart validation enforced, add `helm` to the required checks
 after M4.
 
