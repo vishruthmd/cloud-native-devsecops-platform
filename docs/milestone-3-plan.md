@@ -337,18 +337,17 @@ Jobs:
      - labels: standard OCI labels plus component title/description.
      - no `latest` tag.
      - the merge job creates the final `sha-<sha>` manifest tag.
-   - Build the platform image with `push: false`, `load: true`, local tag
-     `task-board-<component>:scan-<arch>-<sha>`, build args
+   - Build the platform image with `push: false`, `load: true`, tagging it
+     `ghcr.io/<owner>/<repo>/<component>:sha-<sha>-<arch>`, build args
      `GIT_SHA=<sha>`, `APP_VERSION=0.1.0`,
      `cache-from: type=gha,scope=<component>-<arch>`, and
      `cache-to: type=gha,mode=max,scope=<component>-<arch>`.
    - Trivy image scan of the loaded local image with the M3 severity policy
      (`aquasecurity/trivy-action` v0.36.0 pinned, `version: v0.77.0`). Each
      architecture is scanned natively.
-   - Tag the scanned local image as
-     `ghcr.io/<owner>/<repo>/<component>:sha-<sha>-<arch>` and push it. The tag
-     is deterministic from the commit SHA and matrix `arch`, so the merge job
-     can reference it directly.
+   - Push the scanned per-platform tag only after the scan passes. The tag is
+     deterministic from the commit SHA and matrix `arch`, so the merge job can
+     reference it directly.
    - `fail-fast: false`.
    - `timeout-minutes: 30`.
 
