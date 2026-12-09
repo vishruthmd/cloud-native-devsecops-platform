@@ -5,12 +5,14 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–3 are complete and validated end-to-end. The first
-> trusted `main` publish produced public multi-arch backend and frontend images
-> in GHCR. Docker Compose remains the supported local runtime. Helm, GitOps, and
-> monitoring follow in Milestones 4–7. See
-> [docs/implementation-plan.md](docs/implementation-plan.md) for the live plan
-> and [docs/m3-validation.md](docs/m3-validation.md) for the M3 evidence.
+> **Status:** Milestones 1–3 are complete and validated end-to-end. Milestone 4
+> — the Helm chart and local Minikube deployment — is implemented and locally
+> validated, including full CRUD and PostgreSQL PVC persistence; the M4 PR and
+> merge are pending. Milestones 5–7 remain. Docker Compose remains the primary
+> local runtime. See
+> [docs/implementation-plan.md](docs/implementation-plan.md) for the live plan,
+> [docs/m3-validation.md](docs/m3-validation.md) for the M3 evidence, and
+> [docs/m4-validation.md](docs/m4-validation.md) for the M4 evidence.
 
 ## What works today
 
@@ -23,11 +25,13 @@ Minikube — with no paid cloud infrastructure.
 | Backend tests (`pytest`, 14 tests) and lint (`ruff`) | ✅ passing |
 | Frontend tests (Vitest/RTL, 4 tests), lint (`oxlint`), production build | ✅ passing |
 | Dockerfiles, Compose, health checks, persistent PostgreSQL volume | ✅ implemented + validated |
+| Helm chart for frontend, backend, PostgreSQL, Services, ConfigMap, Secret, PVC, probes, resources, non-root/read-only security contexts | ✅ implemented + locally validated |
+| Minikube deployment, full CRUD smoke, PostgreSQL PVC persistence | ✅ validated locally on Minikube |
 | GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + local + remote PR/main passed |
 | Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + local + remote passed; HIGH/CRITICAL gate |
 | Docker image builds + Trivy image scans (amd64/arm64) | ✅ amd64/arm64 built, scanned, and published |
 | GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ first trusted `main` publish validated; no `latest` |
-| Minikube, Helm, Argo CD, monitoring | ⏳ Milestones 4–7 |
+| Argo CD and monitoring | ⏳ Milestones 5–7 |
 
 ## Architecture
 
@@ -60,7 +64,7 @@ application/
 docs/          Architecture, setup, milestone plans, operations
 docker/        Compose topology and local environment template
 scripts/       Shared smoke-test scripts
-helm/          Task Board chart (Milestone 4)
+helm/          Task Board Helm chart and local Minikube deployment (M4)
 argocd/        Argo CD Applications (Milestone 5)
 observability/ Prometheus/Grafana configuration (Milestone 6)
 .github/       GitHub Actions workflows (CI, security scan, build/publish)
@@ -139,14 +143,50 @@ uv run uvicorn app.main:app --reload --port 8000
 
 Then start the frontend with `make frontend-run`.
 
+## Run it on Minikube (M4)
+
+Prerequisites: Docker, Minikube v1.39.0 with Kubernetes v1.37.0, kubectl
+v1.37.4, and Helm v3.22.2. See the
+[Kubernetes deployment guide](docs/kubernetes-deployment.md) for chart values,
+persistence, troubleshooting, and validation details, plus the
+[Linux](docs/setup-linux.md) or [macOS](docs/setup-macos.md) setup guide.
+
+```bash
+minikube start --driver=docker --cpus=2 --memory=4096 --disk-size=20g --kubernetes-version=v1.37.0
+helm install task-board helm/task-board -n task-board --create-namespace --wait --timeout 10m
+kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board
+```
+
+Open <http://localhost:8080>. In another terminal, run the shared CRUD smoke
+test through the frontend proxy:
+
+```bash
+./scripts/smoke-api.sh http://localhost:8080/api
+```
+
+Port-forward is the supported host path in M4; there is no ingress or TLS. To
+clean up:
+
+```bash
+helm uninstall task-board -n task-board   # keeps the PostgreSQL PVC
+kubectl delete pvc data-task-board-postgresql-0 -n task-board
+kubectl delete namespace task-board
+```
+
+Delete the PVC and namespace explicitly when a clean reinstall is intended. See
+the [deployment guide](docs/kubernetes-deployment.md) for the full cleanup and
+troubleshooting procedure.
+
 ## Quality checks
 
 ```bash
 nvm use 24   # Node 24 is required (Vite 8 / Vitest 5)
-make lint    # ruff + oxlint
-make test    # pytest + vitest
-make ci-lint # pinned actionlint over the workflows
-make scan-fs # Trivy filesystem/secret/misconfig scan via Docker
+make lint          # ruff + oxlint
+make test          # pytest + vitest
+make helm-lint     # helm lint
+make helm-template # render the chart
+make ci-lint       # pinned actionlint over the workflows
+make scan-fs       # Trivy filesystem/secret/misconfig scan via Docker
 ```
 
 Or run them directly:
@@ -181,6 +221,9 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
 - [Milestone 2 execution plan](docs/milestone-2-plan.md)
 - [Milestone 3 execution plan](docs/milestone-3-plan.md)
 - [M3 validation record](docs/m3-validation.md)
+- [Milestone 4 execution plan](docs/milestone-4-plan.md)
+- [Kubernetes deployment guide](docs/kubernetes-deployment.md)
+- [M4 validation record](docs/m4-validation.md)
 - [CI/CD operations](docs/ci-cd.md)
 - [Security policy](docs/security.md)
 - [Architecture and decisions](docs/architecture.md)
@@ -188,14 +231,17 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
 
 ## Cost and security expectations
 
-- No AWS/EKS/EC2, managed databases, or paid subscriptions in the default path.
-- No secrets in Git. `.env.example` files contain placeholders only.
-- Demo database credentials are for local use only; Kubernetes Secrets are
-  runtime configuration, not encryption.
-- M3 requires no repository secrets. Workflows use the built-in `GITHUB_TOKEN`
+- No AWS/EKS/EC2, managed databases, paid subscriptions, or paid load balancers
+  in the default path; Kubernetes runs on local Minikube.
+- No production secrets in Git. Demo PostgreSQL credentials are committed for
+  local Minikube use only; `.env.example` files contain placeholders only.
+- Kubernetes Secrets are runtime configuration, not encryption.
+- Application containers run as non-root with read-only root filesystems;
+  writable paths are limited to the PostgreSQL PVC and scoped `emptyDir` mounts.
+- No image-pull secret is needed: the GHCR backend and frontend packages are
+  public and anonymously pullable.
+- M4 requires no repository secrets. Workflows use the built-in `GITHUB_TOKEN`
   with least-privilege, per-job permissions.
-- The GHCR backend and frontend packages are public and anonymously pullable,
-  so the cluster will not need an image-pull secret.
 - No paid runners: CI/CD uses standard GitHub-hosted runners, including native
   arm64 runners for public repositories.
 - Local compute, disk, and third-party free-tier policies still apply.
