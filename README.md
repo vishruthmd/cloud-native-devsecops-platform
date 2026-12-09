@@ -5,15 +5,17 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–5 are complete and validated locally. M5 installed
-> Argo CD v3.6.4, adopted the existing `task-board` Helm release, and validated
-> Git sync, drift self-heal, and Git rollback on Minikube. The M5 pull request is
-> pending; no merge or remote check result is claimed. Milestone 6 — Prometheus
-> and Grafana monitoring — is next. Docker Compose remains the primary local
-> runtime. See [the implementation plan](docs/implementation-plan.md), [the M5
+> **Status:** Milestones 1–5 are complete and merged. M5 installed Argo CD
+> v3.6.4, adopted the existing `task-board` Helm release, and validated Git
+> sync, drift self-heal, and Git rollback on Minikube. PR #6 merged at `ac58968`;
+> the post-merge publish bot commit `7bbcf94` auto-synced in Argo CD with zero
+> rebuild runs, leaving the Application `Synced`/`Healthy`. Milestone 6 —
+> Prometheus and Grafana monitoring — is next and in progress. Docker Compose
+> remains the primary local runtime. See
+> [the implementation plan](docs/implementation-plan.md), [the M5
 > plan](docs/milestone-5-plan.md), [Argo CD operations](docs/argocd-gitops.md),
-> [M5 validation](docs/m5-validation.md), and the [M3](docs/m3-validation.md) and
-> [M4](docs/m4-validation.md) evidence.
+> [M5 validation](docs/m5-validation.md), and the [M3](docs/m3-validation.md)
+> and [M4](docs/m4-validation.md) evidence.
 
 ## What works today
 
@@ -31,9 +33,9 @@ Minikube — with no paid cloud infrastructure.
 | GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + local + remote PR/main passed |
 | Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + local + remote passed; HIGH/CRITICAL gate |
 | Docker image builds + Trivy image scans (amd64/arm64) | ✅ amd64/arm64 built, scanned, and published |
-| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ trusted `main` publishes validated (M3 and M4); no `latest` |
-| Automated image-tag GitOps commit (`update-gitops`, deploy-key bypass) | ✅ active; run 48364284636 validated |
-| Argo CD GitOps (v3.6.4): adopted Helm release, automated sync, drift self-heal, Git rollback | ✅ implemented + locally validated; M5 PR pending |
+| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ trusted `main` publishes validated (M3–M5); no `latest` |
+| Automated image-tag GitOps commit (`update-gitops`, deploy-key bypass) | ✅ active; runs 48364284636 and 48382409383 validated |
+| Argo CD GitOps (v3.6.4): adopted Helm release, automated sync, drift self-heal, Git rollback | ✅ implemented + validated; PR #6 merged, post-merge loop verified |
 | Prometheus/Grafana monitoring | ⏳ Milestones 6–7 |
 
 ## Architecture

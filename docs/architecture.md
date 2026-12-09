@@ -24,12 +24,12 @@ PR ──▶ CI validation ──▶ merge to main ──▶ build + scan ──
 
 Argo CD v3.6.4 is installed non-HA in the `argocd` namespace and reconciles the
 `helm/task-board` chart from `main` into the `task-board` namespace; Minikube
-pulls the referenced immutable images from GHCR. The Application was last
-observed `Synced`/`Healthy` at revision `5f59a7e…` on 2026-12-09T18:41:27Z, with
-the backend and frontend on `sha-29d01e4…`. Argo CD is bootstrapped manually and
-does not manage its own installation. Operations are in
-[argocd-gitops.md](argocd-gitops.md); local evidence is in
-[m5-validation.md](m5-validation.md).
+pulls the referenced immutable images from GHCR. The Application is
+`Synced`/`Healthy` at revision `7bbcf94…`, with the backend and frontend on
+`sha-ac589686…`; the M5 pre-merge demos ended at `5f59a7e…` on
+2026-12-09T18:41:27Z. Argo CD is bootstrapped manually and does not manage its
+own installation. Operations are in [argocd-gitops.md](argocd-gitops.md);
+evidence is in [m5-validation.md](m5-validation.md).
 
 ## 2. Application components
 
@@ -211,9 +211,8 @@ placeholders. The defaults are not production credentials.
 ## 9. Delivery design
 
 M3 implements the GitHub Actions half of this flow, M4 adds the Helm chart and
-local Minikube deployment, and M5 implements Argo CD reconciliation. The M5
-branch is validated locally; its pull request is pending, and no merge or remote
-check result is claimed.
+local Minikube deployment, and M5 implements Argo CD reconciliation. M5 merged
+as PR #6 at `ac58968`, and its post-merge publish-to-sync loop is verified.
 
 1. PRs run `ci.yaml`: backend lint/tests, a PostgreSQL migration and API smoke
    test, frontend lint/tests/build, an amd64 Docker build with a Trivy image
@@ -250,7 +249,8 @@ check result is claimed.
    the chart, and applies the eight resources. The Application itself is
    bootstrapped manually and is not self-managed. `kubectl` edits are drift and
    are reverted (or demonstrated and reconciled). Argo CD consumed bot commit
-   `5f59a7e` as desired state after `update-gitops` wrote the image tags.
+   `5f59a7e` as desired state during M5 adoption, and post-merge bot commit
+   `7bbcf94` after the M5 merge set both image tags to `sha-ac589686…`.
 8. Deployment uses the immutable full-SHA tag; `latest` is never produced.
 9. Rollback = revert the Git commit or set the values to a previously published
    immutable tag.
@@ -269,16 +269,27 @@ Ready, CRUD smoke through port-forward, and PVC persistence across a PostgreSQL
 pod restart. No M4 PR or remote validation is claimed; the local evidence is in
 [m4-validation.md](m4-validation.md).
 
-M5 was validated locally on 2026-12-09. Argo CD v3.6.4 was installed non-HA on
-Kubernetes v1.37.0, and its seven pods were Running with zero restarts. It
-adopted the existing release without `helm uninstall`: eight resources were
-tracked, the PostgreSQL PVC stayed `Bound` at 1 GiB, and Helm history remained at
-revision 4 but frozen. A Git change set `LOG_LEVEL=debug` and synced; the revert
-restored `info`; a manual scale to two frontend replicas self-healed to one; a
-Git rollback to the M3 tags (`sha-3b6ba4b…`) passed smoke and was reverted. The
-final state was `Synced`/`Healthy` on `5f59a7e…` with `sha-29d01e4…` images. The
-M5 PR is pending; branch protection and the eight required checks were unchanged.
-Full local evidence is in [m5-validation.md](m5-validation.md).
+M5 was validated locally on 2026-12-09 and merged as
+[PR #6](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/6) at
+`2026-12-09T19:09:01Z` (merge commit `ac58968`); all nine check runs on head
+`fe053f5` passed, including the eight required checks. Argo CD v3.6.4 was
+installed non-HA on Kubernetes v1.37.0, and its seven pods were Running with zero
+restarts. It adopted the existing release without `helm uninstall`: eight
+resources were tracked, the PostgreSQL PVC stayed `Bound` at 1 GiB, and Helm
+history remained at revision 4 but frozen. A Git change set `LOG_LEVEL=debug`
+and synced; the revert restored `info`; a manual scale to two frontend replicas
+self-healed to one; a Git rollback to the M3 tags (`sha-3b6ba4b…`) passed smoke
+and was reverted. The pre-merge state was `Synced`/`Healthy` on `5f59a7e…` with
+`sha-29d01e4…` images.
+
+After the merge, CI run 48382408956, Security Scan run 48382408970, and Build
+and Publish run 48382409383 succeeded on `ac58968`; the publish created bot
+commit `7bbcf94`, which changed only `helm/task-board/values.yaml`, set both tags
+to `sha-ac589686…`, and triggered zero workflow runs. Argo CD history ID 4
+synced `main (7bbcf94)` at `19:10:54Z`; the Application is `Synced`/`Healthy`
+with both deployments `1/1` on `sha-ac589686…` and the PVC `Bound` at 1Gi. CRUD
+smoke passed after the rollout. Branch protection and the eight required checks
+were unchanged. Full evidence is in [m5-validation.md](m5-validation.md).
 
 ## 10. Observability design
 

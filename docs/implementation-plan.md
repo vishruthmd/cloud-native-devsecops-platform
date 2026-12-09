@@ -6,22 +6,31 @@ validated. Update it whenever a milestone changes.
 
 ## Current status snapshot (2026-12-09)
 
-- Milestones 1–4 are complete and validated end-to-end. M4 merged as PR #3 at
+- Milestones 1–5 are complete and merged. M4 merged as PR #3 at
   `b46175fa4493ffb0f56ea9460216051fc65e758c`; the `main` CI, Security Scan, and
   Build and Publish runs passed, including the required `helm` check. The
-  deploy-key GitOps path is now active: `GITOPS_UPDATE_ENABLED=true`, Build and
+  deploy-key GitOps path is active: `GITOPS_UPDATE_ENABLED=true`, Build and
   Publish run
   [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
   passed `Update GitOps values`, and bot commit
   `5f59a7e82445df2336eb446d504fb6f334778493` set both image tags to
-  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`. M5 is complete and locally
-  validated on 2026-12-09; the PR is pending. Argo CD v3.6.4 (non-HA) is
-  installed in namespace `argocd`; its `task-board` Application adopted the
-  existing Helm release, and the final state is `Synced`/`Healthy` on `main` at
-  `5f59a7e`, with Git sync, drift self-heal, and Git rollback passed locally.
-  Evidence: [m5-validation.md](m5-validation.md),
-  [argocd-gitops.md](argocd-gitops.md), and
-  [milestone-5-plan.md](milestone-5-plan.md). The repository is public at
+  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`.
+- M5 merged as [PR #6](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/6)
+  at `2026-12-09T19:09:01Z`, merge commit
+  `ac589686fc59ccfa1cbd1dbcde8e06a8acee7a35`; all nine check runs on head
+  `fe053f5` passed, including the eight required checks. Post-merge CI run
+  48382408956, Security Scan run 48382408970, and Build and Publish run
+  48382409383 all succeeded. The publish created bot commit `7bbcf94`, which
+  changed only `helm/task-board/values.yaml`, set both tags to
+  `sha-ac589686…`, and triggered zero workflow runs. Argo CD history ID 4
+  synced `main (7bbcf94)` at `19:10:54Z`; the Application is
+  `Synced`/`Healthy` at `7bbcf94`, both deployments are `1/1` on
+  `sha-ac589686…`, the PVC is `Bound` at 1Gi, and the final CRUD smoke passed at
+  `19:12:19Z`. Argo CD v3.6.4 (non-HA) is installed in namespace `argocd`; its
+  `task-board` Application adopted the existing Helm release, and the pre-merge
+  Git sync, drift self-heal, and Git rollback demos passed. Evidence:
+  [m5-validation.md](m5-validation.md), [argocd-gitops.md](argocd-gitops.md),
+  and [milestone-5-plan.md](milestone-5-plan.md). The repository is public at
   <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
 - M3 was merged as PR #1 at `3b6ba4b`. PR checks, the trusted `main` publish, the
   multi-arch GHCR manifests, anonymous pulls, and both public package pages are
@@ -45,14 +54,14 @@ validated. Update it whenever a milestone changes.
   1 GiB, CRUD smoke passed through port-forward, and data survived PostgreSQL
   pod deletion and pod/namespace cleanup. The M4 images also published from
   `main` with amd64/arm64 indexes and anonymous pulls verified.
-- Next: M6 Prometheus and Grafana monitoring. The M5 PR merge and the first
-  post-merge publish-to-Argo sync are pending owner actions; the deploy-key
-  GitOps push path is active.
+- Next: M6 Prometheus and Grafana monitoring, in progress and not yet validated.
+  The M5 merge and the post-merge publish-to-Argo sync are complete and
+  verified; the deploy-key GitOps push path remains active.
 
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD and is now a Git repository
-  on `main` with Milestones 1–4 complete and validated end-to-end.
+  on `main` with Milestones 1–5 complete and merged.
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
@@ -387,15 +396,23 @@ helm uninstall task-board -n task-board
 
 Exit criteria met: app Ready in Minikube via Helm; FR-06. M4 is complete.
 
-### Milestone 5 — Argo CD GitOps ✅ complete locally (PR pending)
+### Milestone 5 — Argo CD GitOps ✅ complete and merged (post-merge verified)
 
 - [x] Install Argo CD in Minikube; document admin access safely (no public UI).
 - [x] `argocd/applications`: Application pointing at `helm/task-board`.
 - [x] Demonstrate sync, drift detection, reconciliation, and Git rollback.
 - [x] Document the active image-tag update flow and loop prevention.
+- [x] Merge PR #6 after all nine check runs on head `fe053f5` passed, including
+      the eight required checks; merge commit `ac58968` at
+      `2026-12-09T19:09:01Z`.
+- [x] Verify the post-merge loop: runs 48382408956, 48382408970, and 48382409383
+      succeeded; bot commit `7bbcf94` touched only the values file, set both tags
+      to `sha-ac589686…`, and triggered zero runs; Argo CD synced
+      `main (7bbcf94)` (`Synced`/`Healthy`) with both deployments `1/1` and the
+      PVC `Bound`.
 
-Exit criteria met locally on 2026-12-09: a Git change produced the expected
-cluster state; FR-07.
+Exit criteria met: a Git change produced the expected cluster state; FR-07. M5
+is merged and post-merge verified on 2026-12-09.
 
 #### M5 local validation (2026-12-09)
 
@@ -430,11 +447,21 @@ cluster state; FR-07.
   [argocd-gitops.md](argocd-gitops.md). Plan:
   [milestone-5-plan.md](milestone-5-plan.md).
 
-Pending owner actions:
+Post-merge verification (2026-12-09):
 
-- [ ] Merge the M5 PR after all eight required checks pass.
-- [ ] Confirm the first post-merge bot commit auto-syncs in Argo CD with no
-      rebuild, and record it as post-merge evidence.
+- [x] PR #6 merged by the owner at `19:09:01Z`; all nine check runs on head
+      `fe053f5` passed, including the eight required checks.
+- [x] Post-merge CI run 48382408956, Security Scan run 48382408970, and Build
+      and Publish run 48382409383 succeeded on `ac58968`; all Build and Publish
+      jobs passed, including `Update GitOps values`.
+- [x] Bot commit `7bbcf94` changed only `helm/task-board/values.yaml`, set both
+      tags to `sha-ac589686…`, and triggered zero workflow runs.
+- [x] Argo CD history ID 4 is `main (7bbcf94)` at `19:10:54Z`; the Application
+      is `Synced`/`Healthy` at `7bbcf94` with both deployments `1/1` on
+      `sha-ac589686…` and PVC `data-task-board-postgresql-0` `Bound` at 1Gi.
+- [x] CRUD smoke passed after the rollout against `http://127.0.0.1:18080/api`;
+      final status observed at `19:12:19Z`. No direct push to `main` was made by
+      us; the owner performed the merge in GitHub.
 
 ### Milestone 6 — Prometheus and Grafana ⏳
 
@@ -474,7 +501,7 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Minikube deploy | `helm upgrade --install task-board helm/task-board -n task-board --create-namespace --wait`; `kubectl get pods,pvc -n task-board` | every chart/image change, M4+ |
 | Cluster smoke | `scripts/smoke-api.sh` through `kubectl port-forward` | every helm deploy, M4+ |
 | PVC persistence | delete `task-board-postgresql-0`, wait Ready, fetch the task; `helm uninstall` retains the PVC | M4+ |
-| GitOps | `argocd app get task-board`; Git demo commit/revert, scale drift, self-heal, Git rollback; `./scripts/smoke-api.sh` | verified 2026-12-09: `Synced`/`Healthy`, all demos and the final smoke passed |
+| GitOps | `argocd app get task-board`; Git demo commit/revert, scale drift, self-heal, Git rollback; `./scripts/smoke-api.sh` | verified 2026-12-09: pre-merge demos and final smoke passed, PR #6 merged at `ac58968`, post-merge bot commit `7bbcf94` auto-synced with zero runs, final state `Synced`/`Healthy` at `7bbcf94` |
 | Monitoring | Prometheus targets UP; Grafana panels populated | M6+ |
 
 ## 5. Risks
@@ -520,11 +547,12 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 5. **`helm` required check (complete).** The CI job exists and was added to
    branch protection after the M4 PR passed; `helm` is the eighth required
    check.
-6. **M5 PR merge and post-merge verification (pending).** Open and merge
-   `m5/argocd-gitops` after the eight required checks pass. After the merge,
-   confirm the first `build-publish` bot commit changes only
-   `helm/task-board/values.yaml`, triggers no rebuild, and auto-syncs in Argo CD
-   with the live image tags matching that commit. Until then, M5 evidence is
-   pre-merge and local only.
+6. **M5 PR merge and post-merge verification (complete).** PR #6 merged at
+   `2026-12-09T19:09:01Z` (merge commit `ac58968`) after all nine check runs on
+   head `fe053f5` passed. The post-merge publish created bot commit `7bbcf94`,
+   which changed only `helm/task-board/values.yaml`, triggered no rebuild, and
+   auto-synced in Argo CD as `main (7bbcf94)` at `19:10:54Z`; the Application is
+   `Synced`/`Healthy` with live image tags matching that commit. M6 monitoring
+   decisions are next.
 7. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
    Grafana charts (choose in M6 based on measured RAM).
