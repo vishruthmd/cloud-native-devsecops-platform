@@ -320,14 +320,14 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "kube_deployment_status_replicas_ready{namespace=\"task-board\", deployment=~\"task-board-.*\"}",
+          "expr": "sum(kube_deployment_status_replicas_ready{namespace=\"task-board\", deployment=~\"task-board-.*\"})",
           "instant": true,
-          "legendFormat": "{{deployment}}",
+          "legendFormat": "ready",
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Ready replicas",
+      "title": "Ready replicas (task-board)",
       "type": "stat"
     },
     {
@@ -400,7 +400,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"task-board-backend\"} or vector(0)",
+          "expr": "max(up{job=\"task-board-backend\"}) or vector(0)",
           "instant": true,
           "legendFormat": "task-board-backend",
           "range": false,
