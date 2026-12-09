@@ -159,14 +159,14 @@ Both architectures are built natively. QEMU emulation is not used.
 2. **`publish`** runs as a matrix of two components by two architectures. Each
    job checks out the repository, sets up Buildx, logs in to GHCR, and builds
    only its native platform (`linux/amd64` or `linux/arm64`) with `push: false`
-   and `load: true`. The local tag is
-   `task-board-<component>:scan-<arch>-<sha>`.
+   and `load: true`. The image is loaded locally under its final per-platform
+   tag, `ghcr.io/<owner>/<repo>/<component>:sha-<full SHA>-<arch>`, but nothing
+   is pushed yet.
 3. Each loaded image is scanned by Trivy with the HIGH/CRITICAL policy. A
    finding that meets the policy fails the job before anything is pushed for
    that platform.
-4. Only after the scan passes does the job tag and push
-   `ghcr.io/<owner>/<repo>/<component>:sha-<full SHA>-<arch>`. The GHCR login is
-   inside the guarded publish job; PR workflows never log in.
+4. Only after the scan passes does the job push that same per-platform tag. The
+   GHCR login is inside the guarded publish job; PR workflows never log in.
 5. **`merge`** runs per component after the full `publish` matrix succeeds. It
    logs in to GHCR and creates the final manifest:
 
@@ -177,8 +177,9 @@ Both architectures are built natively. QEMU emulation is not used.
      ghcr.io/<owner>/<repo>/<component>:sha-<full SHA>-arm64
    ```
 
-6. The merge job verifies the result with `docker buildx imagetools inspect` so
-   a missing platform fails the publish instead of producing a partial manifest.
+6. The merge job verifies the result with `docker buildx imagetools inspect`.
+   The merge runs only after both platform jobs succeed, and
+   `imagetools create` fails if either platform tag is missing.
 7. **`update-gitops`** runs only after `merge` and `preflight`, and only when the
    chart exists. It rewrites the two image tags and commits the change.
 
