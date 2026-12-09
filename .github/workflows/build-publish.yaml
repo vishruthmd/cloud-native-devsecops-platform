@@ -189,7 +189,10 @@ jobs:
     needs:
       - preflight
       - merge
-    if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main'
+    # vars.GITOPS_UPDATE_ENABLED stays unset until the owner configures a way to push to
+    # branch-protected main (ruleset bypass, bot PR, or fine-grained token). The job is
+    # intentionally dormant in M4 and activates in M5 once the variable is set to 'true'.
+    if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main' && vars.GITOPS_UPDATE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
