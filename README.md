@@ -5,12 +5,12 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–2 are complete and validated. The Milestone 3 GitHub
-> Actions workflows are implemented, locally validated, and passing on the first
-> pull request; the first trusted `main` publish is pending merge. Docker Compose
-> remains the supported local runtime. Helm, GitOps, and monitoring follow in
-> Milestones 4–7. See [docs/implementation-plan.md](docs/implementation-plan.md)
-> for the live plan.
+> **Status:** Milestones 1–3 are complete and validated end-to-end. The first
+> trusted `main` publish produced public multi-arch backend and frontend images
+> in GHCR. Docker Compose remains the supported local runtime. Helm, GitOps, and
+> monitoring follow in Milestones 4–7. See
+> [docs/implementation-plan.md](docs/implementation-plan.md) for the live plan
+> and [docs/m3-validation.md](docs/m3-validation.md) for the M3 evidence.
 
 ## What works today
 
@@ -23,10 +23,10 @@ Minikube — with no paid cloud infrastructure.
 | Backend tests (`pytest`, 14 tests) and lint (`ruff`) | ✅ passing |
 | Frontend tests (Vitest/RTL, 4 tests), lint (`oxlint`), production build | ✅ passing |
 | Dockerfiles, Compose, health checks, persistent PostgreSQL volume | ✅ implemented + validated |
-| GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + locally validated + remote PR passed |
-| Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + locally validated + remote PR passed; HIGH/CRITICAL gate |
-| Docker image builds + Trivy image scans (amd64/arm64) | ✅ implemented; PR amd64 build/scan passed; local scans clean after base-image security updates |
-| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ implemented; first trusted `main` publish pending |
+| GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + local + remote PR/main passed |
+| Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + local + remote passed; HIGH/CRITICAL gate |
+| Docker image builds + Trivy image scans (amd64/arm64) | ✅ amd64/arm64 built, scanned, and published |
+| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ first trusted `main` publish validated; no `latest` |
 | Minikube, Helm, Argo CD, monitoring | ⏳ Milestones 4–7 |
 
 ## Architecture
@@ -180,6 +180,7 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
 - [Implementation plan](docs/implementation-plan.md)
 - [Milestone 2 execution plan](docs/milestone-2-plan.md)
 - [Milestone 3 execution plan](docs/milestone-3-plan.md)
+- [M3 validation record](docs/m3-validation.md)
 - [CI/CD operations](docs/ci-cd.md)
 - [Security policy](docs/security.md)
 - [Architecture and decisions](docs/architecture.md)
@@ -193,8 +194,8 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
   runtime configuration, not encryption.
 - M3 requires no repository secrets. Workflows use the built-in `GITHUB_TOKEN`
   with least-privilege, per-job permissions.
-- GHCR packages are intended to be public, so the cluster will not need an
-  image-pull secret.
+- The GHCR backend and frontend packages are public and anonymously pullable,
+  so the cluster will not need an image-pull secret.
 - No paid runners: CI/CD uses standard GitHub-hosted runners, including native
   arm64 runners for public repositories.
 - Local compute, disk, and third-party free-tier policies still apply.

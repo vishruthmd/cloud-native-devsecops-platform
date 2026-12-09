@@ -173,6 +173,10 @@ the Trivy gate does not fail on fixable base-image CVEs. The trade-off is
 package drift between builds; every build is re-scanned and base-image refreshes
 remain part of maintenance.
 
+M3 was validated end-to-end on 2026-12-09. PR #1 merged as `3b6ba4b`; the first
+trusted `main` publish produced public multi-arch backend and frontend images
+at `sha-3b6ba4b…`. See [m3-validation.md](m3-validation.md) for the evidence.
+
 ## 9. Observability design
 
 - Backend exposes `/metrics` (Milestone 6) for request count, latency, and error

@@ -472,10 +472,11 @@ rootless Docker, adjust the socket path in the Trivy `-v` mount.
 
 ### First pull request
 
-Validated on PR #1 (2026-12-09) at commit `534e9dc`:
+Validated on PR #1 (2026-12-09) at commit `b2614b3` (the final PR head; an
+earlier `534e9dc` also passed):
 
-- CI: <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307319>
-- Security Scan: <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307350>
+- CI: <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48324052469>
+- Security Scan: <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48324052573>
 
 - [x] `make ci-lint`, `make scan-fs`, and the Compose config check pass locally.
 - [x] Backend and frontend lint, tests, and builds pass locally.
@@ -491,16 +492,21 @@ Validated on PR #1 (2026-12-09) at commit `534e9dc`:
 
 ### First `main` publish
 
-- [ ] Merge the validated PR (or push `main` if protection is not yet enabled).
-- [ ] `build-publish` starts for a non-ignored change; CI's
+Validated on 2026-12-09 at commit `3b6ba4b`; full evidence is in
+[m3-validation.md](m3-validation.md).
+
+- [x] Merge the validated PR (or push `main` if protection is not yet enabled).
+- [x] `build-publish` starts for a non-ignored change; CI's
       `docker-build-scan` is skipped on the push; the security scan runs.
-- [ ] `preflight` reports `chart_exists=false`, and `update-gitops` is skipped.
-- [ ] All four `publish` jobs run on the expected runners; arm64 uses
+      Build and Publish:
+      <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48331014817>
+- [x] `preflight` reports `chart_exists=false`, and `update-gitops` is skipped.
+- [x] All four `publish` jobs run on the expected runners; arm64 uses
       `ubuntu-24.04-arm`; every Trivy image scan passes before its push.
-- [ ] Both `merge` jobs succeed.
-- [ ] Both components have `sha-<full SHA>` tags, where the SHA is the full
+- [x] Both `merge` jobs succeed.
+- [x] Both components have `sha-<full SHA>` tags, where the SHA is the full
       `main` HEAD SHA. No `latest` tag exists.
-- [ ] Each final manifest contains `linux/amd64` and `linux/arm64`:
+- [x] Each final manifest contains `linux/amd64` and `linux/arm64`:
 
       ```bash
       SHA="$(git rev-parse HEAD)"
@@ -510,16 +516,17 @@ Validated on PR #1 (2026-12-09) at commit `534e9dc`:
         "ghcr.io/vishruthmd/cloud-native-devsecops-platform/frontend:sha-${SHA}"
       ```
 
-- [ ] After `docker logout ghcr.io`, an anonymous manifest inspect or pull of
+- [x] After `docker logout ghcr.io`, an anonymous manifest inspect or pull of
       each image succeeds.
-- [ ] Both GHCR packages show public visibility, appropriate repository access
-      (inherited or a documented manual override), and a link to the source
-      repository.
-- [ ] No repository secrets were added and no credentials appear in the logs.
-- [ ] `update-gitops` made no commit because the chart is absent.
-- [ ] Record the run URLs, image digests, and platform lists in
+- [x] Both GHCR packages are public and anonymously pullable; the OCI labels
+      record the source repository and full revision.
+- [x] No repository secrets were added and no credentials appear in the logs.
+- [x] `update-gitops` made no commit because the chart is absent.
+- [x] Record the run URLs, image digests, and platform lists in
+      [m3-validation.md](m3-validation.md) and
       [implementation-plan.md](implementation-plan.md).
 
-Related: [Milestone 3 execution plan](milestone-3-plan.md) and
-[architecture](architecture.md). The Trivy severity policy and exception process
-are documented in `docs/security.md`.
+Related: [Milestone 3 execution plan](milestone-3-plan.md),
+[M3 validation record](m3-validation.md), and [architecture](architecture.md).
+The Trivy severity policy and exception process are documented in
+[security.md](security.md).

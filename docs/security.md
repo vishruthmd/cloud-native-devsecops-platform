@@ -90,6 +90,10 @@ After the update layers were added, the local amd64 scans of both images
 reported zero fixable `HIGH`/`CRITICAL` findings. This is build-time patching,
 not a blanket ignore.
 
+The first trusted `main` publish repeated the image scans natively on amd64 and
+arm64 runners; all four publish jobs passed their gate before pushing. See
+[m3-validation.md](m3-validation.md) for the run evidence.
+
 Trade-off: package versions inside the image can drift between builds even
 though the base image tag is pinned. Every build is re-scanned, and base images
 must still be refreshed deliberately. A clean scan means the scanner found no

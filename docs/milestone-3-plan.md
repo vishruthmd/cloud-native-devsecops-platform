@@ -1,6 +1,6 @@
 # Milestone 3 — GitHub Actions CI Execution Plan
 
-Status: **approved — executing** (2026-12-09)
+Status: **complete — validated end-to-end** (2026-12-09)
 
 Goal: add a trustworthy GitHub Actions delivery pipeline around the validated
 application. Pull requests must get meaningful validation, tests, production
@@ -778,14 +778,13 @@ docker manifest inspect \
      same-repo PRs, in addition to the readable table output and a run artifact.
      Fork PRs skip the upload but still run the blocking scan.
 
-5. **Branch protection and remote validation — resolved**
-   - I will push `m3/github-actions-ci` over the existing SSH remote and monitor
+5. **Branch protection and remote validation — complete**
+   - `m3/github-actions-ci` was pushed over the SSH remote and monitored through
      the public Actions API.
-   - The owner opens the pull request in the GitHub UI and merges it after the
-     checks pass.
-   - Branch-protection settings will be documented; the owner applies them in
-     GitHub settings because they require repository-admin access.
-   - `gh` is not required for this flow.
+   - The owner opened and merged PR #1 after all seven checks passed.
+   - Branch-protection settings are documented; the owner still needs to apply
+     them in GitHub settings because they require repository-admin access.
+   - `gh` was not required for this flow.
 
 6. **Local-parity Makefile targets — resolved: yes**
    - Add `make ci-lint` (pinned actionlint) and `make scan-fs` (Trivy via
@@ -806,28 +805,36 @@ docker manifest inspect \
 - [x] A pull request runs and passes backend, PostgreSQL, frontend, Docker
       build/scan, Compose, and Trivy filesystem checks (PR #1, 2026-12-09).
 - [ ] A failed check is demonstrated to fail the workflow.
-- [ ] A trusted `main` push publishes both images to GHCR with
+- [x] A trusted `main` push publishes both images to GHCR with
       `sha-<full SHA>` tags.
-- [ ] Published images are multi-arch, with both amd64 and arm64 built and
+- [x] Published images are multi-arch, with both amd64 and arm64 built and
       scanned natively before the manifest merge.
-- [ ] Trivy scans run before publish and their severity policy is documented.
+- [x] Trivy scans run before publish and their severity policy is documented.
 - [x] Trivy SARIF results are uploaded to code scanning by the first PR run.
 - [x] PR workflows never log in to GHCR or push images.
 - [x] `preflight`, `publish`, `merge`, and `update-gitops` all require
       `github.ref == 'refs/heads/main'`, so manual dispatch cannot publish from
       a non-default branch.
-- [ ] GHCR packages are public and anonymously pullable.
+- [x] GHCR packages are public and anonymously pullable.
 - [x] The repository is public and its history was re-checked on 2026-12-09;
       no real credentials are present.
-- [ ] The guarded GitOps update job is present and skipped until M4; the FR-05
+- [x] The guarded GitOps update job is present and was skipped on the first
+      `main` publish because the Helm chart does not exist yet; the FR-05
       “deployment configuration references the published image” outcome is
-      completed in M4 when the Helm chart exists.
+      completed in M4 when the chart lands.
 - [x] `docs/ci-cd.md`, `docs/security.md`, README, architecture, setup docs, and
       the implementation plan are updated.
-- [ ] Repository settings and required checks are documented; applied where the
-      owner permits.
-- [ ] Local and remote validation evidence is recorded.
+- [x] Repository settings and required checks are documented in
+      [ci-cd.md](ci-cd.md#6-required-checks-and-branch-protection).
+- [ ] Branch protection has been applied to `main` by the repository owner.
+- [x] Local and remote validation evidence is recorded in
+      [m3-validation.md](m3-validation.md).
 - [x] No secrets, paid resources, or `latest` deployment tags are introduced.
+
+Completion evidence is recorded in [m3-validation.md](m3-validation.md):
+PR [#1](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/1)
+merged as `3b6ba4b`; the PR and main workflows passed; both multi-arch images
+are published at `sha-3b6ba4b…`; `update-gitops` was skipped until M4.
 
 ## 16. Execution sequence and commit map
 

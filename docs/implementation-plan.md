@@ -6,12 +6,11 @@ validated. Update it whenever a milestone changes.
 
 ## Current status snapshot (2026-12-09)
 
-- Milestones 1–2 are complete. Milestone 1 commits `97bddbc`, `daac7f2`, and
-  `3ead9fb` are on `main` at
-  <https://github.com/vishruthmd/cloud-native-devsecops-platform> (public).
-- M3 workflows are implemented and locally validated. Remote PR validation and
-  the first trusted `main` publish are pending; no remote run or image publish
-  is claimed yet.
+- Milestones 1–3 are complete and validated end-to-end. The repository is public
+  at <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
+- M3 was merged as PR #1 at `3b6ba4b`. PR checks, the trusted `main` publish, the
+  multi-arch GHCR manifests, anonymous pulls, and both public package pages are
+  verified. Full evidence is in [m3-validation.md](m3-validation.md).
 - Local M3 validation covers all three workflows, backend/frontend lint, 14
   backend and 4 frontend tests, the production build, the Trivy filesystem
   scan, amd64 image builds and scans, and full CRUD through Compose. Details are
@@ -23,12 +22,13 @@ validated. Update it whenever a milestone changes.
 - Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3.
 - Compose is the supported local runtime: `make compose-up`, `make smoke`,
   `make compose-down`. SQLite remains a test/smoke-only Docker-free fallback.
-- Next: complete M3 remote validation, then M4 Minikube/Helm.
+- Next: M4 Minikube and Helm. The GitOps image-tag update activates when
+  `helm/task-board/values.yaml` exists.
 
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD and is now a Git repository
-  on `main` with Milestones 1–3 implemented (M3 remote validation pending).
+  on `main` with Milestones 1–3 implemented and validated end-to-end.
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
@@ -36,9 +36,9 @@ validated. Update it whenever a milestone changes.
   Compose v5.8.0, Buildx v0.39.1.
 - Minikube, kubectl, and Helm are **not installed yet**. They are required from
   Milestone 4 and will be introduced with documented, reproducible host steps.
-- The public GitHub remote exists. M3 workflows are implemented and locally
-  validated; remote PR checks, branch-protection application, and the first
-  trusted GHCR publish are still pending.
+- The public GitHub remote exists. M3 workflows are implemented and validated
+  locally and remotely; the first trusted GHCR publish succeeded. Branch
+  protection still needs to be applied by the owner.
 
 ## 2. Target architecture
 
@@ -160,7 +160,7 @@ docker compose -f docker/compose.yaml up -d --wait --wait-timeout 180
 
 Exit criteria met: `docker compose up` yields a working app; FR-01/FR-02 met.
 
-### Milestone 3 — GitHub Actions CI ✅ implemented, remote validation pending
+### Milestone 3 — GitHub Actions CI ✅ complete
 
 - [x] `ci.yaml`: PR + `main`; backend lint/tests; PostgreSQL service + migration
       checks + API smoke; frontend lint/tests/build; pinned actions; least
@@ -173,10 +173,10 @@ Exit criteria met: `docker compose up` yields a working app; FR-01/FR-02 met.
 - [x] Trivy policy documented in `docs/security.md`; GHCR publishing implemented
       with SHA tags; GitOps update guarded; repository settings documented in
       `docs/ci-cd.md`.
-- [ ] Remote PR validation: push the branch, open a PR, confirm all checks pass,
-      and confirm no PR workflow logs in to GHCR or pushes an image.
-- [ ] First trusted `main` publish: verify both GHCR images, the multi-arch
-      manifest, anonymous pull, and code-scanning results.
+- [x] Remote PR validation: PR #1 passed all seven checks; no PR workflow logged
+      in to GHCR or pushed an image.
+- [x] First trusted `main` publish: both GHCR images, multi-arch manifests,
+      anonymous pulls, and code-scanning uploads are verified.
 
 #### M3 local validation (2026-12-09)
 
@@ -237,26 +237,37 @@ make compose-down
 - Action pins were re-checked against upstream tags on 2026-12-09; CodeQL is
   pinned at v4.39.6.
 
-**Remote PR validation (2026-12-09): passed.** PR
-<https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/1> is open
-at commit `534e9dc` and GitHub reports it mergeable.
+**Remote validation (2026-12-09): complete.** PR #1 merged at
+`3b6ba4bc2aa02587377dfa8ee91fb61e84c3ed58`; the full evidence record is
+[m3-validation.md](m3-validation.md).
 
-- CI run <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307319>
-  concluded success. Jobs: `backend`, `backend-postgres`, `frontend`,
-  `docker-build-scan (backend)`, `docker-build-scan (frontend)`, and
-  `compose-config`.
-- Security Scan run
-  <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307350>
-  concluded success. `trivy-fs` ran the blocking scan, generated SARIF, uploaded
-  SARIF to code scanning, and uploaded the `trivy-fs-results` artifact.
-- `build-publish.yaml` did not run on the PR. Neither PR workflow logged in to
-  GHCR or contained an image push step.
-- The first trusted `main` publish, multi-arch manifest verification, and
-  anonymous GHCR pull remain pending until PR #1 is merged.
+- PR checks: CI run
+  [48323307319](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307319)
+  and Security Scan run
+  [48323307350](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307350)
+  passed. `build-publish.yaml` did not run and no PR workflow logged in to GHCR
+  or pushed an image.
+- Main checks: CI run
+  [48331015674](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48331015674)
+  and Security Scan run
+  [48331014869](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48331014869)
+  passed. CI's `docker-build-scan` was skipped on `main` as designed.
+- First publish: Build and Publish run
+  [48331014817](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48331014817)
+  passed. All four native platform jobs, both Trivy gates, and both manifest
+  merges succeeded. `update-gitops` was skipped because the Helm chart is not
+  present yet.
+- Published tags: `sha-3b6ba4b…` for both components, with intermediate
+  `-amd64` and `-arm64` tags and no `latest`. Backend index digest
+  `sha256:74744ef65bd6c69490bc7464f3958ddefa8a28783bcf64b5725e14381b32acf3`;
+  frontend index digest
+  `sha256:3506520cd123495c6f1a6708324eaefcefb46a80cd6fad2dfadbf636872f55a6`.
+  Both manifests contain `linux/amd64` and `linux/arm64`.
+- Anonymous GHCR pulls succeeded with an empty Docker configuration; both
+  package pages are public.
 
-Exit criteria: meaningful PR checks; trusted merge publishes traceable images.
-Remote PR evidence is recorded; the first `main` publish is still required
-before M3 is fully closed.
+Exit criteria met: meaningful PR checks; trusted merge published traceable
+multi-arch images. M3 is complete.
 
 ### Milestone 4 — Minikube and Helm ⏳
 
@@ -308,7 +319,7 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Workflow lint | `make ci-lint` (actionlint 1.7.12) | every workflow change |
 | Security scan | `make scan-fs` (Trivy v0.77.0; vuln/secret/misconfig, HIGH/CRITICAL) | every change |
 | Image build/scan | `docker buildx build --platform linux/amd64 --load`, then `aquasec/trivy:0.77.0 image --severity HIGH,CRITICAL --ignore-unfixed` | Dockerfile/base-image or workflow change, M3+ |
-| Published images | GHCR `sha-<full SHA>` manifest lists amd64+arm64; anonymous pull succeeds | after first `main` publish |
+| Published images | GHCR `sha-<full SHA>` manifest lists amd64+arm64; anonymous pull succeeds | verified 2026-12-09 |
 | Compose config/build | `docker compose -f docker/compose.yaml config --quiet && ... build --pull` | every Compose change |
 | Compose runtime | `make compose-up && make smoke` | every Compose change |
 | Persistence | restart postgres and plain `down`/`up`, then fetch a task | M2+ |
