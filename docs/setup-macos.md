@@ -55,9 +55,10 @@ helm version
 
 Start with a single node and enable monitoring only when needed.
 
-> **Apple Silicon note:** locally built images are `arm64`. Images published by
-> CI should be multi-arch (`linux/amd64,linux/arm64`) or match the cluster
-> architecture. This will be handled explicitly in Milestones 3–4.
+> **Apple Silicon note:** M3 publishes multi-arch `linux/amd64` and
+> `linux/arm64` images under one `sha-<full SHA>` tag. Local builds are `arm64`,
+> and the cluster pulls the matching architecture. Helm deployment is
+> Milestone 4.
 
 ## 4. Run the application locally
 
@@ -119,5 +120,33 @@ make compose-reset    # delete the data volume
 # Cluster cleanup (Milestone 4+)
 minikube delete
 ```
+
+### CI parity checks
+
+GitHub Actions runs on `ubuntu-24.04` and `ubuntu-24.04-arm`; no local runner
+is required. Run the same static checks before opening a pull request:
+
+```bash
+# Workflow lint: downloads pinned actionlint v1.7.12 to /tmp/opencode/bin
+# and validates .github/workflows/*.yaml. The matching release asset is
+# selected for Linux amd64 and macOS arm64.
+make ci-lint
+
+# Trivy v0.77.0 filesystem scan via Docker with the CI severity policy:
+# HIGH/CRITICAL, unfixed findings ignored.
+make scan-fs
+
+# Compose configuration
+docker compose -f docker/compose.yaml config --quiet
+
+# Application checks (Node 24 is required for the frontend)
+nvm use 24
+make lint && make test
+
+# Production frontend build
+make frontend-build
+```
+
+These commands mirror the CI jobs locally; they do not execute the workflows.
 
 Never commit `.env` files, kubeconfigs, or credentials.
