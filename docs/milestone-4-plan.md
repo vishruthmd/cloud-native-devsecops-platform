@@ -202,7 +202,7 @@ job then updates the two image tags and commits with `[skip ci]`.
 | M4.7 | Makefile `helm-lint` / `helm-template` targets | committed |
 | M4.7b | CI `helm` job with Helm v3.22.2 lint/template validation | committed |
 | M4.8 | Local Minikube install/deploy/smoke/persistence validation | complete |
-| M4.9 | Deployment, setup, README, architecture, and validation docs | in progress |
+| M4.9 | Deployment, setup, README, architecture, and validation docs | committed |
 | M4.10 | PR, branch-protection review, merge | pending owner |
 
 ## 7. Local validation results
