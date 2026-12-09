@@ -4,38 +4,41 @@ This is the working plan for the Cloud-Native DevSecOps Delivery Platform. It
 mirrors the PRD milestones, records decisions, and states what has actually been
 validated. Update it whenever a milestone changes.
 
-## Current status snapshot (2026-11-12)
+## Current status snapshot (2026-12-09)
 
 - Milestones 1–2 are complete. Milestone 1 commits `97bddbc`, `daac7f2`, and
   `3ead9fb` are on `main` at
   <https://github.com/vishruthmd/cloud-native-devsecops-platform> (public).
-- Validated: `ruff`, 14 `pytest` tests, `oxlint`, 4 Vitest tests, TypeScript +
-  Vite production build, Alembic migrations against PostgreSQL 17, full CRUD
-  through the Compose/Nginx entry point, persistence across restart and plain
-  `down`/`up`, clean-volume startup, non-root runtime users, and image hygiene.
-- Docker Engine 29.9.3 and Compose v5.7.1 are installed. The `downforce` user
-  was added to the `docker` group; existing shells need `newgrp docker` or a
-  re-login (validation here used `sg docker`). Minikube, kubectl, and Helm are
-  not installed yet.
+- M3 workflows are implemented and locally validated. Remote PR validation and
+  the first trusted `main` publish are pending; no remote run or image publish
+  is claimed yet.
+- Local M3 validation covers all three workflows, backend/frontend lint, 14
+  backend and 4 frontend tests, the production build, the Trivy filesystem
+  scan, amd64 image builds and scans, and full CRUD through Compose. Details are
+  in the M3 local validation record below.
+- Docker Engine 29.10.0, Compose v5.8.0, and Buildx v0.39.1 are installed. The
+  `downforce` user was added to the `docker` group; existing shells need
+  `newgrp docker` or a re-login (validation here used `sg docker`). Minikube,
+  kubectl, and Helm are not installed yet.
+- Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3.
 - Compose is the supported local runtime: `make compose-up`, `make smoke`,
   `make compose-down`. SQLite remains a test/smoke-only Docker-free fallback.
-- Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3.
-- Next: Milestone 3. CI will reuse the validated smoke script and container
-  images; PostgreSQL and migration checks become CI jobs.
+- Next: complete M3 remote validation, then M4 Minikube/Helm.
 
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD and is now a Git repository
-  on `main` with Milestones 1–2 implemented.
+  on `main` with Milestones 1–3 implemented (M3 remote validation pending).
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
-  0.7.3, Node 24.22.3 (installed via nvm), Git 2.43, Docker Engine 29.9.3,
-  Compose v5.7.1.
+  0.7.3, Node 24.22.3 (installed via nvm), Git 2.43, Docker Engine 29.10.0,
+  Compose v5.8.0, Buildx v0.39.1.
 - Minikube, kubectl, and Helm are **not installed yet**. They are required from
   Milestone 4 and will be introduced with documented, reproducible host steps.
-- The public GitHub remote exists; CI/publishing still needs workflow files,
-  repository permissions, and secrets verified in Milestone 3.
+- The public GitHub remote exists. M3 workflows are implemented and locally
+  validated; remote PR checks, branch-protection application, and the first
+  trusted GHCR publish are still pending.
 
 ## 2. Target architecture
 
@@ -81,6 +84,15 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D18 | Frontend runs unprivileged Nginx on `8080` with an envsubst upstream | Non-root runtime and reusable config for Compose and Helm |
 | D19 | Base images are pinned to exact tags (digests where practical) and documented | Reproducible builds; avoids floating `latest` |
 | D20 | A shared `scripts/smoke-api.sh` validates CRUD through the public entry point | Reused by M2 Compose, M3 CI, and M4 cluster checks |
+| D21 | Three workflows split by trust boundary: `ci.yaml`, `security-scan.yaml`, and `build-publish.yaml`; PR workflows request no package write | Pull requests validate without registry credentials or push capability |
+| D22 | Native amd64/arm64 builds on `ubuntu-24.04` / `ubuntu-24.04-arm`, a Trivy scan per platform, then `docker buildx imagetools create` merges the `sha-<full SHA>` index | No QEMU; each platform is built and scanned natively before the index is published |
+| D23 | The Trivy gate blocks fixable HIGH/CRITICAL findings with `--ignore-unfixed`; exceptions are scoped and documented, never blanket | Keeps the gate actionable and the exception process auditable |
+| D24 | Every `build-publish.yaml` job requires `github.ref == 'refs/heads/main'` | A manual dispatch from a feature branch cannot publish images |
+| D25 | Deployment images use only the full-commit-SHA manifest tag; per-platform tags are intermediate and no `latest` is produced | Immutable, traceable deploys and rollbacks |
+| D26 | Runtime Dockerfiles apply distro security updates (`apt-get upgrade` / `apk upgrade`) at build time because pinned base images still had fixable HIGH CVEs | Trade-off is package drift; images are re-scanned and base images must be refreshed |
+| D27 | The GitOps image-tag update is implemented behind a `helm/task-board/values.yaml` existence guard and stays dormant until M4 | FR-05's deployment-configuration reference is completed in M4 without a no-op M3 job |
+| D28 | `make ci-lint` and `make scan-fs` provide local parity for actionlint and Trivy | Workflow and scan failures are caught before pushing |
+| D29 | SARIF is uploaded to GitHub code scanning for pushes and same-repo PRs; fork PRs run the blocking scan and keep the artifact but skip the upload | Avoids read-only-token upload failures while retaining fork coverage |
 
 ## 3. Milestones
 
@@ -148,16 +160,88 @@ docker compose -f docker/compose.yaml up -d --wait --wait-timeout 180
 
 Exit criteria met: `docker compose up` yields a working app; FR-01/FR-02 met.
 
-### Milestone 3 — GitHub Actions CI ⏳
+### Milestone 3 — GitHub Actions CI ✅ implemented, remote validation pending
 
-- [ ] `ci.yaml`: PR + main; backend lint/tests; PostgreSQL service + migration;
-      frontend lint/tests/build; pinned actions; least privilege.
-- [ ] `security-scan.yaml`: Trivy filesystem/config, severity policy documented.
-- [ ] `build-publish.yaml`: main-only; build/push frontend+backend to GHCR with
-      SHA tags; Trivy image scan; update Helm values; prevent update loops.
-- [ ] Document required repository settings (visibility, permissions, secrets).
+- [x] `ci.yaml`: PR + `main`; backend lint/tests; PostgreSQL service + migration
+      checks + API smoke; frontend lint/tests/build; pinned actions; least
+      privilege.
+- [x] `security-scan.yaml`: Trivy filesystem/config scan with a documented
+      HIGH/CRITICAL policy, SARIF upload, and artifact retention.
+- [x] `build-publish.yaml`: main-only; native amd64/arm64 builds; Trivy scan per
+      platform; GHCR publish with `sha-<full SHA>` tags and a merged multi-arch
+      index; guarded GitOps values update.
+- [x] Trivy policy documented in `docs/security.md`; GHCR publishing implemented
+      with SHA tags; GitOps update guarded; repository settings documented in
+      `docs/ci-cd.md`.
+- [ ] Remote PR validation: push the branch, open a PR, confirm all checks pass,
+      and confirm no PR workflow logs in to GHCR or pushes an image.
+- [ ] First trusted `main` publish: verify both GHCR images, the multi-arch
+      manifest, anonymous pull, and code-scanning results.
+
+#### M3 local validation (2026-12-09)
+
+All local checks ran on the amd64 Linux host. arm64 builds and scans are
+remote-only because the local Buildx driver exposes `linux/amd64`.
+
+```bash
+make ci-lint
+python3 - <<'PY'   # PyYAML safe_load over .github/workflows/*.yaml
+import glob
+import yaml
+
+for path in sorted(glob.glob(".github/workflows/*.yaml")):
+    with open(path, encoding="utf-8") as handle:
+        yaml.safe_load(handle)
+    print("ok", path)
+PY
+make lint
+make test
+make frontend-build
+docker compose -f docker/compose.yaml config --quiet
+
+# PostgreSQL 17.8 container:
+#   alembic upgrade head
+#   alembic check
+#   Uvicorn readiness poll
+#   scripts/smoke-api.sh <api-base>
+
+make scan-fs
+
+# Per image (backend and frontend):
+docker buildx build --platform linux/amd64 --load \
+  -t task-board-<component>:ci application/<component>
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+  aquasec/trivy:0.77.0 image \
+  --severity HIGH,CRITICAL --ignore-unfixed task-board-<component>:ci
+
+make compose-up
+make smoke
+make compose-down
+```
+
+- `make ci-lint` passed for all three workflows; PyYAML parsed all three.
+- `make lint` passed; backend 14 pytest tests passed; frontend oxlint passed.
+- `make test` passed; 4 Vitest tests passed.
+- `make frontend-build` passed.
+- `docker compose -f docker/compose.yaml config --quiet` passed.
+- PostgreSQL 17.8 container: `alembic upgrade head`, `alembic check`, Uvicorn
+  readiness, and `scripts/smoke-api.sh` full CRUD passed.
+- `make scan-fs` (Trivy v0.77.0): 0 HIGH/CRITICAL vulnerabilities, 0 secrets,
+  0 misconfigurations.
+- Docker builds for `linux/amd64` passed for both images. Initial Trivy image
+  scans found fixable HIGH CVEs in the Debian/Alpine runtime layers; after
+  adding distro security updates to both runtime Dockerfiles, both scans report
+  0 fixable HIGH/CRITICAL.
+- `make compose-up`, `make smoke`, and `make compose-down` passed with the
+  rebuilt images.
+- Action pins were re-checked against upstream tags on 2026-12-09; CodeQL is
+  pinned at v4.39.6.
+
+**Remote validation: pending branch push/PR. Record run URLs, conclusions,
+image digests, and the first `main` publish here.**
 
 Exit criteria: meaningful PR checks; trusted merge publishes traceable images.
+Remote evidence is still required before M3 is closed.
 
 ### Milestone 4 — Minikube and Helm ⏳
 
@@ -206,6 +290,10 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Frontend lint | `npm run lint` (Node 24) | every change |
 | Frontend tests | `npm test` (Node 24) | every change |
 | Frontend build | `npm run build` (Node 24) | every change |
+| Workflow lint | `make ci-lint` (actionlint 1.7.12) | every workflow change |
+| Security scan | `make scan-fs` (Trivy v0.77.0; vuln/secret/misconfig, HIGH/CRITICAL) | every change |
+| Image build/scan | `docker buildx build --platform linux/amd64 --load`, then `aquasec/trivy:0.77.0 image --severity HIGH,CRITICAL --ignore-unfixed` | Dockerfile/base-image or workflow change, M3+ |
+| Published images | GHCR `sha-<full SHA>` manifest lists amd64+arm64; anonymous pull succeeds | after first `main` publish |
 | Compose config/build | `docker compose -f docker/compose.yaml config --quiet && ... build --pull` | every Compose change |
 | Compose runtime | `make compose-up && make smoke` | every Compose change |
 | Persistence | restart postgres and plain `down`/`up`, then fetch a task | M2+ |
@@ -225,14 +313,21 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Local LoadBalancer absent | port-forward or tested ingress |
 | Tool drift | pin versions; validate against official docs before M4/M6 |
 | Scanner findings | severity policy + documented exceptions, no silent ignores |
+| Base-image CVE drift | rebuild on a schedule; runtime images apply distro security updates; re-scan every build; refresh pinned base images |
+| arm64 runner availability | use native `ubuntu-24.04-arm`; keep a documented amd64 fallback; per-platform caches and timeouts |
+| GHCR package visibility not inherited | verify package settings after the first publish; set both packages public manually if needed |
+| Branch protection blocks M4 bot push | choose bypass, bot PR, or `GITOPS_TOKEN` in M4; documented in `docs/ci-cd.md` |
+| Workflow pin drift | re-check action/tool tags and SHAs before workflow changes; `actionlint`; Dependabot deferred to M7 |
 
 ## 6. Decisions requiring owner approval
 
 1. ~~**Docker Engine installation** on this Linux host.~~ Approved and complete
-   on 2026-11-12 (Engine 29.9.3, Compose v5.7.1).
-2. **GitHub remote** creation and repository visibility (public is assumed for
-   free GHCR/CI usage). The remote already exists; CI permissions/secrets will
-   be confirmed in Milestone 3.
+   on 2026-11-12 (Engine 29.9.3, Compose v5.7.1); since upgraded to Engine
+   29.10.0, Compose v5.8.0, and Buildx v0.39.1.
+2. **GitHub remote and repository settings.** The remote exists and is public.
+   M3 implementation decisions are recorded as D21–D29; no further approval is
+   needed for those. Branch protection and required status checks still need the
+   owner to apply them in GitHub settings (documented in `docs/ci-cd.md`).
 3. **Minikube driver** (Docker preferred per PRD) and cluster resource profile in
    Milestone 4.
 4. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
