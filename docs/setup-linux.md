@@ -69,19 +69,51 @@ supported Linux runtime.
 
 ## 3. Minikube, kubectl, Helm (required from Milestone 4)
 
-Install from official sources and pin versions when Milestone 4 starts:
-
-- Minikube: <https://minikube.sigs.k8s.io/docs/start/> — use the Docker driver.
-- kubectl: <https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/>
-- Helm: <https://helm.sh/docs/intro/install/>
+Milestone 4 is validated with Minikube v1.39.0, Kubernetes v1.37.0,
+kubectl v1.37.4, and Helm v3.22.2 on the Docker driver (containerd 2.3.4,
+2 CPUs, 4096 MiB memory, 20 GB disk). Install the pinned Linux amd64
+binaries from their official release locations and verify their checksums:
 
 ```bash
-minikube start --driver=docker --cpus=2 --memory=4096 --disk-size=20g
-kubectl get nodes
-helm version
+# Minikube v1.39.0
+curl -fsSLO https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64
+curl -fsSLO https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64.sha256
+echo "$(cat minikube-linux-amd64.sha256)  minikube-linux-amd64" | sha256sum -c -
+sudo install -m 0755 minikube-linux-amd64 /usr/local/bin/minikube
+
+# kubectl v1.37.4
+curl -fsSLO https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl
+curl -fsSLO https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl.sha256
+echo "$(cat kubectl.sha256)  kubectl" | sha256sum -c -
+sudo install -m 0755 kubectl /usr/local/bin/kubectl
+
+# Helm v3.22.2
+curl -fsSLO https://get.helm.sh/helm-v3.22.2-linux-amd64.tar.gz
+curl -fsSLO https://get.helm.sh/helm-v3.22.2-linux-amd64.tar.gz.sha256sum
+sha256sum -c helm-v3.22.2-linux-amd64.tar.gz.sha256sum
+tar -xzf helm-v3.22.2-linux-amd64.tar.gz
+sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
 ```
 
-Start with a single node. Enable monitoring only when Milestone 6 needs it.
+Start the single-node cluster with the Docker Engine from section 2 running:
+
+```bash
+minikube start --driver=docker --cpus=2 --memory=4096 --disk-size=20g \
+  --kubernetes-version=v1.37.0
+```
+
+Verify the tools and the cluster:
+
+```bash
+kubectl get nodes          # single node, Ready
+minikube status
+helm version --short       # v3.22.2+g...
+```
+
+Chart deployment, values, persistence, cleanup, and the
+`kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board` host
+path are documented in [Kubernetes deployment](kubernetes-deployment.md).
+Enable monitoring only when Milestone 6 needs it.
 
 ## 4. Run the application locally
 
@@ -135,6 +167,10 @@ PostgreSQL. The SQLite fallback is documented in the
 # Application checks (Node 24 is required for the frontend)
 nvm use 24
 make lint && make test
+
+# Helm chart checks (Milestone 4+)
+make helm-lint
+make helm-template
 
 # Compose cleanup
 make compose-down     # keep PostgreSQL data
