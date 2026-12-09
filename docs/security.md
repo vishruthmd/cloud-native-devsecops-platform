@@ -163,7 +163,7 @@ on `ubuntu-24.04-arm` during `build-publish.yaml`.
 
 ## 9. Credentials
 
-M3 requires no repository secrets. The workflows use the built-in
+M3 and M4 require no repository secrets. The workflows use the built-in
 `GITHUB_TOKEN` with least-privilege permissions:
 
 - PR workflows request `contents: read` only;
@@ -171,9 +171,11 @@ M3 requires no repository secrets. The workflows use the built-in
 - `publish` and `merge` add `packages: write` for GHCR;
 - `update-gitops` adds `contents: write` only for the guarded values commit.
 
-Do not add Docker Hub, GHCR, cloud, or SSH credentials. Do not print tokens or
-environment files in logs. The demo database credentials are local-only
-defaults, not production secrets.
+The optional M5 GitOps push adds one repository-scoped write deploy key, stored
+as the Actions secret `GITOPS_DEPLOY_KEY` and listed in the ruleset bypass.
+Do not add Docker Hub, GHCR, cloud, or account-wide SSH credentials. Do not
+print tokens or environment files in logs. The demo database credentials are
+local-only defaults, not production secrets.
 
 ## 10. Limitations
 

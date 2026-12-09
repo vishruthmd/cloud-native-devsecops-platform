@@ -33,7 +33,7 @@ validated. Update it whenever a milestone changes.
   1 GiB, CRUD smoke passed through port-forward, and data survived PostgreSQL
   pod deletion and pod/namespace cleanup. The M4 images also published from
   `main` with amd64/arm64 indexes and anonymous pulls verified.
-- Next: M5 Argo CD and the GitOps bot-push decision.
+- Next: M5 Argo CD and activating the deploy-key GitOps push path.
 
 ## 1. Repository state and assumptions
 
@@ -110,7 +110,7 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D31 | PostgreSQL is a single-replica StatefulSet with a 1 GiB PVC, UID/GID/fsGroup 999, and a read-only root filesystem with writable database/runtime mounts | Persistent, non-root database that fits the local cluster without an operator |
 | D32 | Migrations run in backend initContainers (`pg_isready` wait, then `alembic upgrade head`), not a Helm hook Job; M4 uses one backend replica | Avoids the `helm install --wait` ordering deadlock between post-install hooks and backend readiness, with one migration owner |
 | D33 | Host access uses `kubectl port-forward`; ingress/TLS and paid load balancers are deferred | Zero-cost local access on Linux and macOS; no cloud dependency |
-| D34 | `update-gitops` is gated by repository variable `GITOPS_UPDATE_ENABLED` because `main` is branch-protected; it stays dormant until the owner configures a bypass, PR, or token strategy in M5 | Activates the chart-presence path without violating branch protection |
+| D34 | `update-gitops` is gated by repository variable `GITOPS_UPDATE_ENABLED` because `main` is branch-protected; the selected M5 path is a write deploy key in the ruleset bypass, with checkout using `GITOPS_DEPLOY_KEY` | Activates the chart-presence path without using an account-wide token or bypassing protection for human pushes |
 | D35 | CI has a `helm` job using Helm v3.22.2 with SHA-256 checksum verification; it is the eighth required check, added to branch protection after the M4 PR passed | Blocks chart lint/render regressions on every PR and `main` push |
 
 ## 3. Milestones
@@ -432,7 +432,7 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Base-image CVE drift | rebuild on a schedule; runtime images apply distro security updates; re-scan every build; refresh pinned base images |
 | arm64 runner availability | use native `ubuntu-24.04-arm`; keep a documented amd64 fallback; per-platform caches and timeouts |
 | GHCR package visibility not inherited | verify package settings after the first publish; set both packages public manually if needed |
-| Branch-protection GitOps push | `GITOPS_UPDATE_ENABLED` stays dormant; owner chooses a bypass actor, bot PR, or fine-grained token in M5 |
+| Branch-protection GitOps push | `GITOPS_UPDATE_ENABLED` stays dormant; M5 adds a write deploy key to the ruleset bypass and the `GITOPS_DEPLOY_KEY` secret, then enables the variable |
 | Helm/Argo CD compatibility | chart uses stable `apiVersion: v2` and no Helm-4-only features; validate Argo CD rendering in M5 |
 | Workflow pin drift | re-check action/tool tags and SHAs before workflow changes; `actionlint`; Dependabot deferred to M7 |
 
@@ -448,9 +448,12 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 3. **Minikube driver and cluster resource profile.** The Docker driver with
    2 CPUs, 4 GiB memory, a 20 GB disk, and the `standard` StorageClass was used
    for M4 local validation; no further M4 approval is needed.
-4. **GitOps bot-push strategy (pending, M5).** Choose a ruleset bypass actor, a
-   bot PR, or a fine-grained `GITOPS_TOKEN`; then set
-   `GITOPS_UPDATE_ENABLED=true`. The job remains dormant until then.
+4. **GitOps bot-push strategy (M5 deploy-key path selected).** Create a write
+   deploy key, add it as a repository deploy key, select **Deploy keys** in the
+   ruleset bypass, store the private key as `GITOPS_DEPLOY_KEY`, and remove the
+   old classic branch-protection rule. The workflow checkout uses that key;
+   set `GITOPS_UPDATE_ENABLED=true` only after the path is tested. The job
+   remains dormant until then.
 5. **`helm` required check (complete).** The CI job exists and was added to
    branch protection after the M4 PR passed; `helm` is the eighth required
    check.
