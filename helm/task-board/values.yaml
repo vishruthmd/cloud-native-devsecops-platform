@@ -90,7 +90,7 @@ frontend:
       failureThreshold: 3
 config:
   appEnv: production
-  logLevel: info
+  logLevel: debug
   corsOrigins: "http://localhost:8080,http://127.0.0.1:8080"
   dbConnectTimeout: "3"
   backendUpstream: task-board-backend:8000
