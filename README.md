@@ -5,9 +5,11 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–2 are complete and validated. Docker Compose is the
-> supported local runtime; CI, Helm, GitOps, and monitoring follow in
-> Milestones 3–7. See [docs/implementation-plan.md](docs/implementation-plan.md)
+> **Status:** Milestones 1–2 are complete and validated. The Milestone 3 GitHub
+> Actions workflows are implemented and locally validated; the first remote
+> pull-request run and the first `main` publish are pending. Docker Compose
+> remains the supported local runtime. Helm, GitOps, and monitoring follow in
+> Milestones 4–7. See [docs/implementation-plan.md](docs/implementation-plan.md)
 > for the live plan.
 
 ## What works today
@@ -21,7 +23,11 @@ Minikube — with no paid cloud infrastructure.
 | Backend tests (`pytest`, 14 tests) and lint (`ruff`) | ✅ passing |
 | Frontend tests (Vitest/RTL, 4 tests), lint (`oxlint`), production build | ✅ passing |
 | Dockerfiles, Compose, health checks, persistent PostgreSQL volume | ✅ implemented + validated |
-| CI, GHCR, Minikube, Helm, Argo CD, monitoring | ⏳ Milestones 3–7 |
+| GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + locally validated |
+| Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + locally validated; HIGH/CRITICAL gate |
+| Docker image builds + Trivy image scans (amd64/arm64) | ✅ implemented; local amd64 scans clean after base-image security updates |
+| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ implemented; first trusted `main` publish pending |
+| Minikube, Helm, Argo CD, monitoring | ⏳ Milestones 4–7 |
 
 ## Architecture
 
@@ -57,7 +63,7 @@ scripts/       Shared smoke-test scripts
 helm/          Task Board chart (Milestone 4)
 argocd/        Argo CD Applications (Milestone 5)
 observability/ Prometheus/Grafana configuration (Milestone 6)
-.github/       CI, security scan, build/publish workflows (Milestone 3)
+.github/       GitHub Actions workflows (CI, security scan, build/publish)
 ```
 
 ## Run it with Docker Compose (primary)
@@ -136,9 +142,11 @@ Then start the frontend with `make frontend-run`.
 ## Quality checks
 
 ```bash
-nvm use 24   # Vite 8 / Vitest 5 require Node 24
+nvm use 24   # Node 24 is required (Vite 8 / Vitest 5)
 make lint    # ruff + oxlint
 make test    # pytest + vitest
+make ci-lint # pinned actionlint over the workflows
+make scan-fs # Trivy filesystem/secret/misconfig scan via Docker
 ```
 
 Or run them directly:
@@ -148,10 +156,32 @@ cd application/backend  && uv run ruff check . && uv run ruff format --check . &
 cd application/frontend && npm run lint && npm test && npm run build
 ```
 
+## CI/CD
+
+[![CI](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/workflows/ci.yaml/badge.svg)](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/workflows/ci.yaml)
+[![Security Scan](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/workflows/security-scan.yaml/badge.svg)](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/workflows/security-scan.yaml)
+[![Build and Publish](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/workflows/build-publish.yaml/badge.svg)](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/workflows/build-publish.yaml)
+
+| Workflow | Triggers | What it does |
+|---|---|---|
+| `ci.yaml` | Pull requests, `main`, manual | Backend lint/tests; PostgreSQL migration and API smoke test; frontend lint/tests/build; Compose validation. PRs also build and Trivy-scan an amd64 image without pushing. |
+| `security-scan.yaml` | Pull requests, `main`, weekly, manual | Trivy filesystem scan for vulnerabilities, secrets, and misconfiguration at HIGH/CRITICAL; SARIF to code scanning plus a run artifact. |
+| `build-publish.yaml` | `main`, manual | Builds and scans backend and frontend natively for amd64 and arm64, then publishes one multi-arch `sha-<full SHA>` image per component. |
+
+`build-publish.yaml` is the only workflow that logs in to GHCR or pushes images.
+PRs never receive registry credentials. Publish jobs require `main`, so a manual
+dispatch from another branch does nothing. Images use `sha-<full SHA>` tags only;
+there is no `latest` or other mutable alias.
+
+See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
+
 ## Documentation
 
 - [Implementation plan](docs/implementation-plan.md)
 - [Milestone 2 execution plan](docs/milestone-2-plan.md)
+- [Milestone 3 execution plan](docs/milestone-3-plan.md)
+- [CI/CD operations](docs/ci-cd.md)
+- [Security policy](docs/security.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Linux setup](docs/setup-linux.md) · [macOS setup](docs/setup-macos.md)
 
@@ -161,4 +191,10 @@ cd application/frontend && npm run lint && npm test && npm run build
 - No secrets in Git. `.env.example` files contain placeholders only.
 - Demo database credentials are for local use only; Kubernetes Secrets are
   runtime configuration, not encryption.
+- M3 requires no repository secrets. Workflows use the built-in `GITHUB_TOKEN`
+  with least-privilege, per-job permissions.
+- GHCR packages are intended to be public, so the cluster will not need an
+  image-pull secret.
+- No paid runners: CI/CD uses standard GitHub-hosted runners, including native
+  arm64 runners for public repositories.
 - Local compute, disk, and third-party free-tier policies still apply.
