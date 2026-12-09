@@ -1,0 +1,50 @@
+# Grafana values for grafana-community/grafana 14.8.0.
+# Tuned for the single-node Minikube profile; no persistence and no ingress.
+
+# Admin credentials come from a local-only Secret created outside Git.
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+persistence:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+# Internal ClusterIP only; access is via kubectl port-forward.
+service:
+  type: ClusterIP
+  port: 80
+
+# Fixed datasource UID so dashboards always resolve the Prometheus datasource.
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus-server.observability.svc.cluster.local:80
+        isDefault: true
+
+# Pick up dashboards from ConfigMaps labeled grafana_dashboard=1 in this namespace.
+sidecar:
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "1"
+    searchNamespace: observability
+
+# Disable Grafana analytics and update checks.
+grafana.ini:
+  analytics:
+    reporting_enabled: false
+    check_for_updates: false
