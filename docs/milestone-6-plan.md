@@ -1,6 +1,46 @@
 # Milestone 6 — Prometheus and Grafana Execution Plan
-Status: **planned** — not yet implemented or validated
+Status: **complete locally (PR pending)** — implemented and locally validated on
+2026-12-09; merge and post-merge verification pending
 Date: 2026-12-10 · Branch: `m6/observability`
+
+## Outcome (2026-12-09)
+
+M6 was implemented and locally validated on `m6/observability`; the PR is
+pending. The backend now exposes root `/metrics` through
+`prometheus-fastapi-instrumentator` 8.1.1 with `handler`, `method`, and `status`
+labels, excluding `/metrics` and both health probes; four metrics tests were
+added and all 18 backend tests pass. In namespace `observability`, Helm
+installed `prometheus` chart 31.0.2 (Prometheus v3.16.0, kube-state-metrics
+9.1.1/v2.20.0, node-exporter 6.0.0/v1.13.1) and `grafana` chart 14.8.0
+(Grafana 13.4.0) with no Alertmanager, Pushgateway, or PVC; all pods were Ready
+with 0 restarts. The static `task-board-backend` target was UP during
+local-image validation, and Grafana datasource `prometheus` plus dashboard
+`task-board` (8 panels) returned real data.
+
+An 86-iteration traffic run created and deleted 86 tasks with 0 errors and 0
+leftovers. PromQL showed about 1.7 req/s, p95 0.095s, 4xx about 0.284/s, 0
+restarts, backend pod memory about 181MB, and observability memory about 545MB.
+The Minikube container measured 2.712GiB/4GiB during validation and
+2.186GiB/4GiB final; node requests were 1290m/1244Mi and limits 2200m/2332Mi,
+with no OOM and no observability PVCs. Local checks passed: `uv lock`, ruff,
+18 pytest tests, Helm template/lint with `--kube-version 1.37.0`, dashboard
+server dry-run, actionlint, Trivy filesystem and image scans (0 findings), and a
+final CRUD smoke. The final local pre-merge Argo state, observed at
+`2026-12-09T20:26:30Z`, is `Synced`/`Healthy` at `7bbcf94`, with
+backend/frontend 1/1 on `sha-ac58968…` and the 1Gi PVC `Bound`.
+
+Caveat: validation temporarily used local image `task-board-backend:m6-local`
+with a live-only backend patch and Argo self-heal paused, then restored the
+pre-M6 image and self-heal. The local tag was never committed, and the current
+app metrics target is DOWN until the M6 image is published after merge.
+Evidence: [m6-validation.md](m6-validation.md); operations guide:
+[monitoring.md](monitoring.md).
+
+Post-merge follow-up, not yet observed: after the M6 PR merges, confirm Build
+and Publish publishes the backend image containing `/metrics`, the bot commit
+updates `helm/task-board/values.yaml`, Argo CD syncs that commit, and the
+`task-board-backend` target is UP with dashboard data. Do not treat this as
+pre-merge evidence.
 
 ## Summary
 This plan adds real observability to the running Task Board: a backend `/metrics`
@@ -402,23 +442,29 @@ confirm the post-merge publish/bot commit/Argo sync as post-merge evidence; and
 delete `m6/observability` after merge.
 
 Definition of done:
-- [ ] Plan committed; M5 post-merge status corrected in `README.md`,
+- [x] Plan committed; M5 post-merge status corrected in `README.md`,
       `docs/architecture.md`, `docs/implementation-plan.md`,
       `docs/milestone-5-plan.md`, `docs/m5-validation.md`, `docs/argocd-gitops.md`,
       and `docs/m5-handoff.md` using PR #6 / `ac58968` / `7bbcf94`.
-- [ ] Instrumentator dependency/`uv.lock`, root `/metrics` with probe/metrics
+- [x] Instrumentator dependency/`uv.lock`, root `/metrics` with probe/metrics
       exclusions, metrics tests, backend lint, and pytest are complete.
-- [ ] Observability namespace/values/dashboard/kustomization are committed;
+- [x] Observability namespace/values/dashboard/kustomization are committed;
       chart lint/template and server dry-runs pass.
-- [ ] Prometheus/KSM/node-exporter/Grafana are Ready; Alertmanager/Pushgateway
-      absent; Prometheus healthy; app and cluster targets up.
-- [ ] Grafana accessible; datasource `prometheus` and dashboard `task-board`
+- [x] Prometheus/KSM/node-exporter/Grafana are Ready; Alertmanager/Pushgateway
+      absent; Prometheus healthy; cluster targets up and the app target up during
+      local-image validation. The app target is DOWN after restoring the pre-M6
+      image until the post-merge image is published.
+- [x] Grafana accessible; datasource `prometheus` and dashboard `task-board`
       provisioned.
-- [ ] Traffic yields non-zero rate/latency; workload panels show real data; 5xx
-      recorded; resource budget measured with no OOM.
-- [ ] Access/ops/cleanup docs and `docs/m6-validation.md` contain observed
+- [x] Traffic yields non-zero rate/latency; workload panels show real data; the
+      5xx panel rendered 0 with no 5xx series while real 4xx traffic was
+      observed; resource budget measured with no OOM.
+- [x] Access/ops/cleanup docs and `docs/m6-validation.md` contain observed
       evidence; pre/post-merge separated; static checks pass; no secrets, paid
-      resources, ingress/TLS, or Task Board Argo changes; PR opened.
+      resources, ingress/TLS, or Task Board Argo changes.
+- [ ] PR open/merge and post-merge verification: published metrics image, bot
+      commit, Argo sync, app target UP, and dashboard data.
+- [ ] Branch `m6/observability` deleted after merge.
 
 ## 14. Commit sequence
 Flexible; more commits are allowed. Keep each commit atomic and secret-free.
