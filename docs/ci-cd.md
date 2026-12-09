@@ -324,13 +324,13 @@ packages remain public.
 
 ### Secrets
 
-The pipeline currently requires **no repository secrets**. `GITHUB_TOKEN` is
-issued per job and is sufficient for checkout, code-scanning upload, and GHCR
-publishing.
+M3 and M4 require **no repository secrets**. `GITHUB_TOKEN` is issued per job
+and is sufficient for checkout, code-scanning upload, and GHCR publishing.
 
-Do not add Docker Hub, GHCR, cloud, or SSH credentials. The workflows do not
-reference them. A fine-grained `GITOPS_TOKEN` is an M5 option only if the owner
-selects that GitOps push mechanism; it is not part of the M4 pipeline.
+The optional M5 GitOps push uses one secret, `GITOPS_DEPLOY_KEY`, containing the
+private half of a repository-scoped write deploy key. Do not add Docker Hub,
+GHCR, cloud, or account-wide credentials. A fine-grained `GITOPS_TOKEN` is an
+alternative only if the deploy-key path is not used.
 
 ## 8. GitOps update and loop prevention
 
@@ -364,23 +364,53 @@ Four independent measures prevent a rebuild loop:
    `helm/task-board/values.yaml`, so it does not start another publish.
 2. **`[skip ci]`:** the commit message tells GitHub to skip push-triggered
    workflows.
-3. **`GITHUB_TOKEN` push behavior:** GitHub does not start new workflow runs for
-   pushes made with the workflow token, except for explicit dispatch events.
-   The bot's push therefore cannot recursively trigger the pipeline.
+3. **Deploy-key push behavior:** a deploy-key push is an external SSH push and
+   can trigger workflows. The `[skip ci]` suffix and the `helm/**` paths-ignore
+   are therefore required guards, not optional shortcuts.
 4. **No-op diff guard:** a diff check exits before creating an empty commit when
    the values already match.
 
-In M5, choose one push mechanism, configure it, and only then set
-`GITOPS_UPDATE_ENABLED=true`:
+In M5, the selected push mechanism is a **write deploy key** added to the
+ruleset bypass list. The built-in GitHub Actions app is not offered as a bypass
+actor on this personal repository, so the default `GITHUB_TOKEN` cannot push to
+protected `main`.
+
+### Selected M5 path: write deploy key + ruleset bypass
+
+1. Generate a dedicated key pair:
+
+   ```bash
+   ssh-keygen -t ed25519 -C "task-board-gitops" \
+     -f ~/.ssh/task-board-gitops -N ""
+   ```
+
+2. Add `~/.ssh/task-board-gitops.pub` as a repository deploy key with
+   **Allow write access**.
+3. In the `main` ruleset, add **Deploy keys** to the bypass list with mode
+   **Always**. Keep only trusted write deploy keys.
+4. Remove or disable the old classic branch-protection rule. If both apply, the
+   classic rule can still block the push.
+5. Store the private key as the Actions secret `GITOPS_DEPLOY_KEY`.
+6. The `update-gitops` checkout uses
+   `ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}`; the existing commit and push
+   steps then authenticate with the bypassing deploy key.
+7. Set the repository variable `GITOPS_UPDATE_ENABLED=true` only after steps
+   1–6 are complete.
+8. Run **Build and Publish** on `main` and confirm `update-gitops` pushes the
+   values commit.
+
+The deploy-key bypass applies to write deploy keys, not a single named key.
+Keep the repository's deploy-key list small and rotate the key if it is exposed.
+
+Alternatives if the deploy-key path is not used:
 
 | Option | Implementation | Trade-off |
 |---|---|---|
-| Ruleset bypass | Add the GitHub Actions bot/app as a bypass actor for `main` | Simplest for a solo project; the bypass is actor-wide, so review it |
 | Bot pull request | Use a GitHub App or fine-grained token that triggers workflows; grant `contents: write` and `pull-requests: write`; open a PR and let checks run | Most auditable; adds a PR and a manual merge per release. A PR opened with `GITHUB_TOKEN` does not trigger workflows |
-| Fine-grained token | Store `GITOPS_TOKEN` with `contents: write` and add its owner as a bypass actor, or use it to open a PR | Avoids relying on the workflow token, but adds a secret to rotate and protect |
+| Fine-grained token | Store `GITOPS_TOKEN` with `contents: write` and add its owner as a repository-admin bypass actor, or use it to open a PR | Adds a long-lived account credential to protect and rotate |
 
-M4 does not exercise any of them. The variable stays unset until the owner
-selects and configures a mechanism.
+M4 does not exercise the push. The variable stays unset until the deploy key,
+secret, ruleset bypass, and workflow checkout change are all in place.
 
 ## 9. Manual dispatch behavior
 

@@ -189,9 +189,9 @@ jobs:
     needs:
       - preflight
       - merge
-    # vars.GITOPS_UPDATE_ENABLED stays unset until the owner configures a way to push to
-    # branch-protected main (ruleset bypass, bot PR, or fine-grained token). The job is
-    # intentionally dormant in M4 and activates in M5 once the variable is set to 'true'.
+    # vars.GITOPS_UPDATE_ENABLED stays unset until the owner configures the
+    # write deploy key and adds it to the branch ruleset bypass list. The job is
+    # intentionally dormant until then.
     if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main' && vars.GITOPS_UPDATE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -202,6 +202,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Authenticate the push with the write deploy key that is on the
+          # main ruleset bypass list. GITHUB_TOKEN cannot bypass the rule.
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
 
       - name: Update Helm image tags
         uses: mikefarah/yq@f2944b823f84906a127dbd29e4c2a3e60c4e550e # v4.54.3
