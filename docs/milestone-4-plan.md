@@ -200,6 +200,7 @@ job then updates the two image tags and commits with `[skip ci]`.
 | M4.5 | Frontend Deployment and Service | committed |
 | M4.6 | GitOps repository-variable guard | committed |
 | M4.7 | Makefile `helm-lint` / `helm-template` targets | committed |
+| M4.7b | CI `helm` job with Helm v3.22.2 lint/template validation | committed |
 | M4.8 | Local Minikube install/deploy/smoke/persistence validation | complete |
 | M4.9 | Deployment, setup, README, architecture, and validation docs | in progress |
 | M4.10 | PR, branch-protection review, merge | pending owner |
@@ -265,15 +266,15 @@ Results:
 | `docs/implementation-plan.md` | update | M4 decisions and validation record |
 | `Makefile` | update | `helm-lint`, `helm-template` |
 | `.github/workflows/build-publish.yaml` | update | GitOps variable guard |
-| `.github/workflows/ci.yaml` | optional | Helm lint/template CI job; add `helm` to required checks if desired |
+| `.github/workflows/ci.yaml` | update | Helm lint/template CI job; add `helm` to required checks if desired |
 
 ## 10. Owner actions and attention
 
 1. Review and merge the M4 PR.
 2. After M4, decide the GitOps bot-push strategy and set
    `GITOPS_UPDATE_ENABLED=true` in M5.
-3. If the optional Helm CI job is added, add `helm` to the branch-protection
-   required checks.
+3. The Helm CI job exists; add `helm` to the branch-protection required checks
+   if chart validation should block merges.
 4. Keep the Minikube profile resource limits in mind; monitoring is deferred
    to M6.
 
@@ -288,4 +289,4 @@ Results:
 - [x] Cleanup and clean reinstall are validated.
 - [x] GitOps job is safely dormant under branch protection.
 - [ ] M4 docs and PR are merged.
-- [ ] Optional Helm CI job/required check is added and validated.
+- [x] Helm CI job is added and validated; adding it as a required check is an owner action.
