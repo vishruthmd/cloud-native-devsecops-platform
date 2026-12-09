@@ -1,8 +1,7 @@
 # CI/CD Pipeline
 
-The Milestone 3 delivery pipeline validates every pull request, scans the
-repository, and publishes immutable multi-architecture images to GHCR only from
-`main`. It runs on GitHub-hosted runners and uses the built-in `GITHUB_TOKEN`;
+The delivery pipeline validates every pull request, scans the repository, and
+publishes immutable multi-architecture images to GHCR only from `main`. It runs on GitHub-hosted runners and uses the built-in `GITHUB_TOKEN`;
 no repository secrets are required. Third-party actions are pinned to full
 commit SHAs, permissions are granted per job, and an image is never pushed before
 its Trivy scan passes.
@@ -189,7 +188,7 @@ Both architectures are built natively. QEMU emulation is not used.
    only when the chart exists, and only when
    `vars.GITOPS_UPDATE_ENABLED == 'true'`. It rewrites the two image tags and
    commits the change. In M4 the chart exists but the variable is intentionally
-   unset, so the job is skipped.
+   unset, so the job is skipped; the M4 main publish confirmed this.
 
 A component's final `sha-<full SHA>` tag exists only after both of its platform
 scans pass and its merge job succeeds. `fail-fast: false` lets both components
@@ -227,8 +226,9 @@ budget (about 10 GB) is used, so occasional cold builds are normal.
 
 ## 6. Required checks and branch protection
 
-Branch protection was applied to `main` on 2026-12-09. The seven checks below
-are registered as required with enforcement level `everyone`.
+Branch protection was applied to `main` on 2026-12-09. The eight checks below
+are registered as required with enforcement level `everyone`; `helm` was added
+after the M4 PR passed.
 
 The applied configuration requires these status checks on `main`:
 
@@ -241,18 +241,17 @@ The applied configuration requires these status checks on `main`:
 | `docker-build-scan (frontend)` | `ci.yaml` | Frontend image builds and passes the Trivy image gate |
 | `compose-config` | `ci.yaml` | `docker compose -f docker/compose.yaml config --quiet` |
 | `trivy-fs` | `security-scan.yaml` | Filesystem, secret, and misconfiguration scan |
+| `helm` | `ci.yaml` | Helm lint/template validation |
 
-`ci.yaml` also runs the `helm` job described above. It runs on every pull
-request and `main` push, but the `helm` check is not part of the applied
-branch-protection rule; the seven checks above remain the required set.
-If the owner wants chart validation enforced, add `helm` to the required checks
-after M4.
+The `helm` job was added to the required set after the M4 PR passed. It runs on
+every pull request and `main` push, so chart lint or template failures now block
+a merge. The M4 merge commit `b46175f` passed all eight checks.
 
 Applied branch protection settings:
 
 - Require a pull request before merging. For a solo project, zero required
   approvals is acceptable; the PR is the audit and validation boundary.
-- Require the seven checks above to pass.
+- Require the eight checks above to pass.
 - Require branches to be up to date before merging, so the checks run against
   the commit that will land on `main`.
 - Disallow force pushes and deletions.
@@ -266,8 +265,7 @@ append the matrix value (for example, `docker-build-scan (backend)`). The
 security job ID is `trivy-fs` and has no overriding display name, so its check
 is `trivy-fs`. On the first PR, confirm the exact labels in the list and use
 those if they differ from the table. The CI and security workflows have no path
-filters, so every PR produces all required checks; it also produces the
-non-required `helm` check.
+filters, so every PR produces all eight required checks.
 
 The weekly security scan can turn the default branch red when a newly disclosed
 fixable CVE affects the repository. It does not attach a status to an open PR,
@@ -521,7 +519,7 @@ earlier `534e9dc` also passed):
 
 - [x] `make ci-lint`, `make scan-fs`, and the Compose config check pass locally.
 - [x] Backend and frontend lint, tests, and builds pass locally.
-- [x] Opening the PR shows the seven required checks and no `build-publish`
+- [x] Opening the PR shows the then-seven required checks and no `build-publish`
       run.
 - [x] `backend`, `backend-postgres`, `frontend`, both
       `docker-build-scan` matrix jobs, `compose-config`, and `trivy-fs` pass.
@@ -529,8 +527,8 @@ earlier `534e9dc` also passed):
 - [x] A same-repository PR uploads SARIF to **Security → Code scanning**; a fork
       PR produces the `trivy-fs-results` artifact instead.
 - [x] Branch protection blocks merging until the checks pass and the branch is
-      up to date. (Applied on 2026-12-09; the seven checks are registered as
-      required.)
+      up to date. (Applied on 2026-12-09; seven checks were required at the
+      time, and `helm` was added after M4.)
 
 ### First `main` publish
 
@@ -568,10 +566,10 @@ Validated on 2026-12-09 at commit `3b6ba4b`; full evidence is in
       [m3-validation.md](m3-validation.md) and
       [implementation-plan.md](implementation-plan.md).
 
-### M4 Minikube deploy
+### M4 Minikube deploy and merge
 
 Local Minikube results are recorded in [m4-validation.md](m4-validation.md).
-The M4 PR and the remote `helm` check have not been validated yet.
+PR #3 merged at `b46175f`; `helm` is now the eighth required check.
 
 - [x] `make helm-lint` and `make helm-template` pass with Helm v3.22.2.
 - [x] `helm install task-board helm/task-board -n task-board
@@ -584,6 +582,11 @@ The M4 PR and the remote `helm` check have not been validated yet.
       `kubectl port-forward`.
 - [x] `helm uninstall` removes the workloads but retains the PVC; deleting the
       PVC and namespace is a separate, intentional cleanup step.
+- [x] PR #3 passed CI and Security Scan, including `helm`.
+- [x] `helm` was added to branch protection as the eighth required check.
+- [x] The M4 `main` publish passed:
+      <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134>;
+      `update-gitops` was skipped because `GITOPS_UPDATE_ENABLED` is unset.
 - [x] Evidence is recorded in [m4-validation.md](m4-validation.md).
 
 Related: [Milestone 3 execution plan](milestone-3-plan.md),
