@@ -4,7 +4,9 @@ This guide deploys the Task Board to a local Minikube cluster with the
 `helm/task-board` chart. A fresh cluster can be installed with Helm; the supported
 M5 steady state is Argo CD v3.6.4, which reconciles the chart from Git and owns
 the adopted release. Host access remains a port-forward to the frontend Service,
-with no ingress, TLS, or paid load balancer.
+with no ingress, TLS, or paid load balancer. Milestone 6 adds a locally validated
+Prometheus and Grafana stack in the `observability` namespace; its PR is
+pending.
 
 ## 1. Prerequisites
 
@@ -146,7 +148,46 @@ test through the frontend's Nginx proxy:
 ```
 
 The smoke script covers health, readiness, create, list, fetch, update, delete,
-and the 404 error shape. No ingress or TLS is used in M4/M5.
+and the 404 error shape. No ingress or TLS is used in M4–M6.
+
+### Monitoring stack (M6)
+
+M6 adds a separate `observability` namespace with two Helm releases. The Task
+Board Application remains Argo-managed; the monitoring stack is bootstrapped
+with Helm and is not an Argo CD Application.
+
+| Release | Chart | Components |
+|---|---|---|
+| `prometheus` | `prometheus-community/prometheus` 31.0.2 (Prometheus v3.16.0) | server, kube-state-metrics 9.1.1 (v2.20.0), node-exporter 6.0.0 (v1.13.1); Alertmanager and Pushgateway disabled; no PVC |
+| `grafana` | `grafana-community/grafana` 14.8.0 (Grafana 13.4.0) | dashboard sidecar, datasource UID `prometheus`, local `grafana-admin` Secret; no PVC |
+
+Prometheus scrapes the static job `task-board-backend` at
+`task-board-backend.task-board.svc.cluster.local:8000/metrics`, plus cluster
+metrics from kube-state-metrics, node-exporter, and kubelet/cAdvisor. Grafana
+provisions dashboard UID `task-board` (title
+`Task Board — Application and Cluster`) with eight application and workload
+panels. Host access is port-forward only, one forward per terminal:
+
+```bash
+kubectl -n observability port-forward svc/prometheus-server 9090:80
+kubectl -n observability port-forward svc/grafana 3000:80
+```
+
+Prometheus is at <http://localhost:9090>; Grafana is at
+<http://localhost:3000>. Read the Grafana admin password from the
+`grafana-admin` Secret into a shell variable only; never echo or commit it.
+There is no ingress, TLS, or LoadBalancer, and the `observability` namespace has
+no PVC.
+
+M6 was implemented and locally validated on `m6/observability`; the PR is
+pending. The Git-tracked backend image (`sha-ac58968…`) predates M6 and does not
+expose `/metrics`. Local validation temporarily patched the live Deployment to
+`task-board-backend:m6-local` and then restored the original image, so the
+`task-board-backend` target is down until the M6 image is published and Argo CD
+syncs it. Do not leave a local image patch as a deployment step; the normal
+post-merge publish path supplies the image. Operations are in
+[the monitoring guide](monitoring.md); evidence is in
+[m6-validation.md](m6-validation.md).
 
 ## 6. Values and configuration
 
@@ -281,7 +322,7 @@ minikube delete
 | Application reports `OutOfSync` | Live drift or a Git revision mismatch | Run `argocd app diff task-board` and `argocd app get task-board`; let self-heal or sync from Git. Do not patch live resources to force a match |
 | Application stuck `Progressing` or `Degraded` | Workload not Ready, image pull failure, or migration error | Inspect `kubectl -n task-board get pods,events` and the Application conditions; fix the underlying workload, then refresh or sync |
 | Container root filesystem errors | Missing writable emptyDir for a runtime path | Keep the chart's `/tmp`, Nginx, and PostgreSQL writable mounts; do not remove them while `readOnlyRootFilesystem` is true |
-| Minikube OOM or host pressure | 4 GiB cluster profile on a busy host | Stop other workloads; keep monitoring disabled until M6; use `minikube stop` when finished |
+| Minikube OOM or host pressure | 4 GiB cluster profile on a busy host | Stop other workloads; uninstall the M6 observability releases when monitoring is not needed; use `minikube stop` when finished |
 | `update-gitops` skipped | `GITOPS_UPDATE_ENABLED` is not `true`, the deploy key or `main` ruleset bypass is missing, or the chart/`main`-ref guard failed | Confirm the variable is `true`, `GITOPS_DEPLOY_KEY` matches the write deploy key, **Deploy keys** remains on the `main` ruleset bypass with mode **Always**, and the job ran on `main` with the values file present. The M3/M4 skips were historical, before activation in M5 (run 48364284636) |
 
 ## 10. Security and GitOps notes
@@ -290,7 +331,12 @@ minikube delete
   (PostgreSQL), with read-only root filesystems, writable emptyDirs/PVC, dropped
   capabilities, and `RuntimeDefault` seccomp.
 - The chart-managed Secret contains demo credentials only.
-- No ingress, TLS, or image-pull secret is part of M4/M5.
+- No ingress, TLS, or image-pull secret is part of M4–M6. The M6 monitoring
+  stack uses ClusterIP Services and port-forward only.
+- The Grafana admin credentials live in a local-only `grafana-admin` Secret
+  created outside Git; no observability Secret is committed.
+- The observability stack has no PVC, ingress, TLS, LoadBalancer, or paid
+  resource; Prometheus and Grafana storage is `emptyDir`.
 - `update-gitops` is active: repository variable `GITOPS_UPDATE_ENABLED` is
   `true`, and the job pushes with the `GITOPS_DEPLOY_KEY` repository-scoped
   write deploy key; **Deploy keys** is on the `main` ruleset bypass list with
@@ -300,9 +346,14 @@ minikube delete
   only `helm/task-board/values.yaml`.
 - Argo CD v3.6.4 is installed non-HA in `argocd` and owns the adopted release.
   It clones the public repository over HTTPS anonymously and stores no
-  repository credential. M6 adds Prometheus and Grafana.
+  repository credential. M6 includes Prometheus and Grafana in the
+  `observability` namespace, bootstrapped with Helm and not managed by Argo CD;
+  Task Board Application ownership is unchanged. The stack is locally validated
+  and its PR is pending.
 
 See the [M4 validation record](m4-validation.md) and
-[M4 execution plan](milestone-4-plan.md) for the M4 design, and
+[M4 execution plan](milestone-4-plan.md) for the M4 design,
 [Argo CD operations](argocd-gitops.md) with the
-[M5 validation record](m5-validation.md) for the GitOps layer.
+[M5 validation record](m5-validation.md) for the GitOps layer, and the
+[monitoring guide](monitoring.md) with the
+[M6 validation record](m6-validation.md) for M6 observability.
