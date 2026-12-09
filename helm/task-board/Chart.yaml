@@ -1,0 +1,9 @@
+apiVersion: v2
+name: task-board
+description: Helm chart for the Cloud-Native DevSecOps Task Board
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+sources:
+  - https://github.com/vishruthmd/cloud-native-devsecops-platform
