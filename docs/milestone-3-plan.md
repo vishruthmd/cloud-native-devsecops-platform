@@ -500,6 +500,8 @@ Document in `docs/ci-cd.md` and apply in GitHub settings:
   - Require the M3 status checks listed in §4.1.
   - Require branches to be up to date before merging.
   - Disallow force pushes and deletions.
+  - Applied on 2026-12-09: `main` is protected and the seven required checks are
+    registered with enforcement level `everyone`.
 - **Packages**
   - GHCR packages published by the workflow inherit the public repository's
     visibility, so they are anonymously pullable.
@@ -782,8 +784,8 @@ docker manifest inspect \
    - `m3/github-actions-ci` was pushed over the SSH remote and monitored through
      the public Actions API.
    - The owner opened and merged PR #1 after all seven checks passed.
-   - Branch-protection settings are documented; the owner still needs to apply
-     them in GitHub settings because they require repository-admin access.
+   - Branch protection was applied to `main` on 2026-12-09; the required checks
+     are registered. The settings are documented in `docs/ci-cd.md`.
    - `gh` was not required for this flow.
 
 6. **Local-parity Makefile targets — resolved: yes**
@@ -826,7 +828,8 @@ docker manifest inspect \
       the implementation plan are updated.
 - [x] Repository settings and required checks are documented in
       [ci-cd.md](ci-cd.md#6-required-checks-and-branch-protection).
-- [ ] Branch protection has been applied to `main` by the repository owner.
+- [x] Branch protection has been applied to `main` by the repository owner on
+      2026-12-09; the seven required checks are registered.
 - [x] Local and remote validation evidence is recorded in
       [m3-validation.md](m3-validation.md).
 - [x] No secrets, paid resources, or `latest` deployment tags are introduced.

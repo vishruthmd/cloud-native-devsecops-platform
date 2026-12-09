@@ -219,7 +219,10 @@ budget (about 10 GB) is used, so occasional cold builds are normal.
 
 ## 6. Required checks and branch protection
 
-Configure branch protection for `main` with these required status checks:
+Branch protection was applied to `main` on 2026-12-09. The seven checks below
+are registered as required with enforcement level `everyone`.
+
+The applied configuration requires these status checks on `main`:
 
 | Required check | Workflow | Proves |
 |---|---|---|
@@ -231,7 +234,7 @@ Configure branch protection for `main` with these required status checks:
 | `compose-config` | `ci.yaml` | `docker compose -f docker/compose.yaml config --quiet` |
 | `trivy-fs` | `security-scan.yaml` | Filesystem, secret, and misconfiguration scan |
 
-Branch protection settings:
+Applied branch protection settings:
 
 - Require a pull request before merging. For a solo project, zero required
   approvals is acceptable; the PR is the audit and validation boundary.
@@ -487,8 +490,9 @@ earlier `534e9dc` also passed):
 - [x] The CI and security logs contain no GHCR login and no image push.
 - [x] A same-repository PR uploads SARIF to **Security → Code scanning**; a fork
       PR produces the `trivy-fs-results` artifact instead.
-- [ ] Branch protection blocks merging until the checks pass and the branch is
-      up to date. (Still to be applied by the repository owner.)
+- [x] Branch protection blocks merging until the checks pass and the branch is
+      up to date. (Applied on 2026-12-09; the seven checks are registered as
+      required.)
 
 ### First `main` publish
 
