@@ -38,7 +38,8 @@ validated. Update it whenever a milestone changes.
   Milestone 4 and will be introduced with documented, reproducible host steps.
 - The public GitHub remote exists. M3 workflows are implemented and validated
   locally and remotely; the first trusted GHCR publish succeeded. Branch
-  protection still needs to be applied by the owner.
+  protection was applied to `main` on 2026-12-09, and the seven required status
+  checks are registered.
 
 ## 2. Target architecture
 
@@ -352,8 +353,8 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
    29.10.0, Compose v5.8.0, and Buildx v0.39.1.
 2. **GitHub remote and repository settings.** The remote exists and is public.
    M3 implementation decisions are recorded as D21–D29; no further approval is
-   needed for those. Branch protection and required status checks still need the
-   owner to apply them in GitHub settings (documented in `docs/ci-cd.md`).
+   needed for those. Branch protection was applied on 2026-12-09 with the
+   required checks documented in `docs/ci-cd.md`.
 3. **Minikube driver** (Docker preferred per PRD) and cluster resource profile in
    Milestone 4.
 4. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and

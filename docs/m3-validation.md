@@ -148,9 +148,10 @@ It expects `.backend.image.tag` and `.frontend.image.tag` in that values file.
 
 ## 8. Remaining follow-ups
 
-- Apply branch protection to `main` with the seven required checks documented
-  in [ci-cd.md](ci-cd.md#6-required-checks-and-branch-protection). `main` is
-  currently unprotected.
+- Branch protection — complete: applied to `main` on 2026-12-09. `main` is
+  protected, and the seven required checks documented in
+  [ci-cd.md](ci-cd.md#6-required-checks-and-branch-protection) are registered
+  with enforcement level `everyone`.
 - The optional failed-check demonstration (Demo A) has not been performed.
 - M4 is next: install Minikube, author the Helm chart, deploy the published
   images, and activate the guarded GitOps update.
