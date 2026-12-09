@@ -237,8 +237,13 @@ make compose-down
 - Action pins were re-checked against upstream tags on 2026-12-09; CodeQL is
   pinned at v4.39.6.
 
-**Remote validation: pending branch push/PR. Record run URLs, conclusions,
-image digests, and the first `main` publish here.**
+**Remote validation: branch pushed, PR not yet opened.** The branch
+`m3/github-actions-ci` is at commit `5015f6d` on `origin`. Open the pull request
+at
+<https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/new/m3/github-actions-ci>.
+No workflow run exists yet because the PR-only triggers have not fired. Record
+run URLs, conclusions, image digests, and the first `main` publish here once
+available.
 
 Exit criteria: meaningful PR checks; trusted merge publishes traceable images.
 Remote evidence is still required before M3 is closed.
