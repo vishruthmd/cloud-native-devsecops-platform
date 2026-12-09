@@ -42,6 +42,7 @@ jobs:
 
   publish:
     name: Publish ${{ matrix.component }} (${{ matrix.arch }})
+    needs: preflight
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
