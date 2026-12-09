@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "task-board.configMapName" . }}
+  labels:
+    {{- include "task-board.labels" . | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.config.appEnv | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  CORS_ORIGINS: {{ .Values.config.corsOrigins | quote }}
+  DB_CONNECT_TIMEOUT: {{ .Values.config.dbConnectTimeout | quote }}
+  BACKEND_UPSTREAM: {{ .Values.config.backendUpstream | quote }}
