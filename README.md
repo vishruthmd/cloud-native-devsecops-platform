@@ -5,13 +5,12 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–3 are complete and validated end-to-end. Milestone 4
-> — the Helm chart and local Minikube deployment — is implemented and locally
-> validated, including full CRUD and PostgreSQL PVC persistence; the M4 PR and
-> merge are pending. Milestones 5–7 remain. Docker Compose remains the primary
-> local runtime. See
-> [docs/implementation-plan.md](docs/implementation-plan.md) for the live plan,
-> [docs/m3-validation.md](docs/m3-validation.md) for the M3 evidence, and
+> **Status:** Milestones 1–4 are complete and validated end-to-end, including
+> the Helm chart, the Minikube deployment, full CRUD, PostgreSQL PVC
+> persistence, and the trusted `main` publish of the M4 images. Milestone 5 —
+> Argo CD GitOps — is next. Docker Compose remains the primary local runtime.
+> See [docs/implementation-plan.md](docs/implementation-plan.md) for the live
+> plan, [docs/m3-validation.md](docs/m3-validation.md) for the M3 evidence, and
 > [docs/m4-validation.md](docs/m4-validation.md) for the M4 evidence.
 
 ## What works today
@@ -25,12 +24,12 @@ Minikube — with no paid cloud infrastructure.
 | Backend tests (`pytest`, 14 tests) and lint (`ruff`) | ✅ passing |
 | Frontend tests (Vitest/RTL, 4 tests), lint (`oxlint`), production build | ✅ passing |
 | Dockerfiles, Compose, health checks, persistent PostgreSQL volume | ✅ implemented + validated |
-| Helm chart for frontend, backend, PostgreSQL, Services, ConfigMap, Secret, PVC, probes, resources, non-root/read-only security contexts | ✅ implemented + locally validated |
-| Minikube deployment, full CRUD smoke, PostgreSQL PVC persistence | ✅ validated locally on Minikube |
+| Helm chart for frontend, backend, PostgreSQL, Services, ConfigMap, Secret, PVC, probes, resources, non-root/read-only security contexts | ✅ implemented + validated locally and on PR/main |
+| Minikube deployment, full CRUD smoke, PostgreSQL PVC persistence | ✅ validated locally + PR/main passed |
 | GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + local + remote PR/main passed |
 | Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + local + remote passed; HIGH/CRITICAL gate |
 | Docker image builds + Trivy image scans (amd64/arm64) | ✅ amd64/arm64 built, scanned, and published |
-| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ first trusted `main` publish validated; no `latest` |
+| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ trusted `main` publishes validated (M3 and M4); no `latest` |
 | Argo CD and monitoring | ⏳ Milestones 5–7 |
 
 ## Architecture
@@ -204,7 +203,7 @@ cd application/frontend && npm run lint && npm test && npm run build
 
 | Workflow | Triggers | What it does |
 |---|---|---|
-| `ci.yaml` | Pull requests, `main`, manual | Backend lint/tests; PostgreSQL migration and API smoke test; frontend lint/tests/build; Compose validation. PRs also build and Trivy-scan an amd64 image without pushing. |
+| `ci.yaml` | Pull requests, `main`, manual | Backend lint/tests; PostgreSQL migration and API smoke test; frontend lint/tests/build; Compose validation; Helm lint/template. PRs also build and Trivy-scan an amd64 image without pushing. |
 | `security-scan.yaml` | Pull requests, `main`, weekly, manual | Trivy filesystem scan for vulnerabilities, secrets, and misconfiguration at HIGH/CRITICAL; SARIF to code scanning plus a run artifact. |
 | `build-publish.yaml` | `main`, manual | Builds and scans backend and frontend natively for amd64 and arm64, then publishes one multi-arch `sha-<full SHA>` image per component. |
 

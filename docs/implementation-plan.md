@@ -6,10 +6,10 @@ validated. Update it whenever a milestone changes.
 
 ## Current status snapshot (2026-12-09)
 
-- Milestones 1–3 are complete and validated end-to-end. M4's Helm chart and
-  local Minikube deployment are implemented and locally validated. The M4 PR is
-  not merged and remote CI has not been run for M4; M5 Argo CD is next after the
-  M4 merge. The repository is public at
+- Milestones 1–4 are complete and validated end-to-end. M4 merged as PR #3 at
+  `b46175fa4493ffb0f56ea9460216051fc65e758c`; the `main` CI, Security Scan, and
+  Build and Publish runs passed, including the required `helm` check. M5 Argo CD
+  is next. The repository is public at
   <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
 - M3 was merged as PR #1 at `3b6ba4b`. PR checks, the trusted `main` publish, the
   multi-arch GHCR manifests, anonymous pulls, and both public package pages are
@@ -31,14 +31,14 @@ validated. Update it whenever a milestone changes.
 - M4 evidence is in [m4-validation.md](m4-validation.md): `helm lint` and
   `helm template` passed, Helm deployed three Ready pods, the PVC bound at
   1 GiB, CRUD smoke passed through port-forward, and data survived PostgreSQL
-  pod deletion and pod/namespace cleanup.
-- Next: M5 Argo CD, after the M4 PR is merged.
+  pod deletion and pod/namespace cleanup. The M4 images also published from
+  `main` with amd64/arm64 indexes and anonymous pulls verified.
+- Next: M5 Argo CD and the GitOps bot-push decision.
 
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD and is now a Git repository
-  on `main` with Milestones 1–3 complete and M4 implemented and locally
-  validated on `m4/minikube-helm`, pending PR and merge.
+  on `main` with Milestones 1–4 complete and validated end-to-end.
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
@@ -50,9 +50,8 @@ validated. Update it whenever a milestone changes.
   host steps are documented in `docs/setup-linux.md` and `docs/setup-macos.md`.
 - The public GitHub remote exists. M3 workflows are implemented and validated
   locally and remotely; the first trusted GHCR publish succeeded. Branch
-  protection was applied to `main` on 2026-12-09, and the seven required status
-  checks are registered. CI also contains a `helm` job (D35) that is not yet a
-  required check.
+  protection was applied to `main` on 2026-12-09 and now requires eight status
+  checks, including `helm` (D35).
 
 ## 2. Target architecture
 
@@ -104,7 +103,7 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D24 | Every `build-publish.yaml` job requires `github.ref == 'refs/heads/main'` | A manual dispatch from a feature branch cannot publish images |
 | D25 | Deployment images use only the full-commit-SHA manifest tag; per-platform tags are intermediate and no `latest` is produced | Immutable, traceable deploys and rollbacks |
 | D26 | Runtime Dockerfiles apply distro security updates (`apt-get upgrade` / `apk upgrade`) at build time because pinned base images still had fixable HIGH CVEs | Trade-off is package drift; images are re-scanned and base images must be refreshed |
-| D27 | The GitOps image-tag update is implemented behind a `helm/task-board/values.yaml` existence guard and stays dormant until M4 | FR-05's deployment-configuration reference is completed in M4 without a no-op M3 job |
+| D27 | The GitOps image-tag update is implemented behind a `helm/task-board/values.yaml` existence guard and remains dormant until the M5 push path is enabled | FR-05's deployment-configuration reference is completed in M4 without a no-op M3 job |
 | D28 | `make ci-lint` and `make scan-fs` provide local parity for actionlint and Trivy | Workflow and scan failures are caught before pushing |
 | D29 | SARIF is uploaded to GitHub code scanning for pushes and same-repo PRs; fork PRs run the blocking scan and keep the artifact but skip the upload | Avoids read-only-token upload failures while retaining fork coverage |
 | D30 | The `helm/task-board` chart owns the frontend, backend, and PostgreSQL resources; images use immutable `sha-<full SHA>` tags, and the GitOps values contract is only `.backend.image.tag` / `.frontend.image.tag` | One chart for the app with a narrow, stable surface for automated tag updates |
@@ -112,7 +111,7 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D32 | Migrations run in backend initContainers (`pg_isready` wait, then `alembic upgrade head`), not a Helm hook Job; M4 uses one backend replica | Avoids the `helm install --wait` ordering deadlock between post-install hooks and backend readiness, with one migration owner |
 | D33 | Host access uses `kubectl port-forward`; ingress/TLS and paid load balancers are deferred | Zero-cost local access on Linux and macOS; no cloud dependency |
 | D34 | `update-gitops` is gated by repository variable `GITOPS_UPDATE_ENABLED` because `main` is branch-protected; it stays dormant until the owner configures a bypass, PR, or token strategy in M5 | Activates the chart-presence path without violating branch protection |
-| D35 | CI has a `helm` job using Helm v3.22.2 with SHA-256 checksum verification; it is a recommended eighth required check, but branch protection currently requires seven | Catches chart lint/render errors on PRs without changing protection before owner approval |
+| D35 | CI has a `helm` job using Helm v3.22.2 with SHA-256 checksum verification; it is the eighth required check, added to branch protection after the M4 PR passed | Blocks chart lint/render regressions on every PR and `main` push |
 
 ## 3. Milestones
 
@@ -289,7 +288,7 @@ make compose-down
 Exit criteria met: meaningful PR checks; trusted merge published traceable
 multi-arch images. M3 is complete.
 
-### Milestone 4 — Minikube and Helm ✅ implemented and locally validated; PR pending
+### Milestone 4 — Minikube and Helm ✅ complete
 
 - [x] Host setup docs for Docker + Minikube (Linux/macOS) with pinned Minikube
       v1.39.0, Kubernetes v1.37.0, kubectl v1.37.4, and Helm v3.22.2.
@@ -306,8 +305,8 @@ multi-arch images. M3 is complete.
 - [x] Cleanup/uninstall retained the PVC; PVC and namespace deletion followed
       by a clean reinstall succeeded.
 - [x] M4 deployment, setup, architecture, and validation docs updated.
-- [ ] M4 PR reviewed and merged; remote PR checks pending.
-- [ ] Optional `helm` CI check added to branch-protection required checks.
+- [x] M4 docs and PR reviewed and merged.
+- [x] `helm` CI check added to branch-protection required checks (eighth check).
 
 #### M4 local validation (2026-12-09)
 
@@ -341,8 +340,31 @@ helm uninstall task-board -n task-board
   three root filesystems were read-only and `/tmp` was writable.
 - Full detail: [m4-validation.md](m4-validation.md).
 
-Exit criteria met locally: app Ready in Minikube via Helm; FR-06. PR merge and
-remote CI remain pending.
+**Remote validation (2026-12-09): complete.** PR #3 merged at
+`b46175fa4493ffb0f56ea9460216051fc65e758c`.
+
+- Main CI run
+  [48350274249](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274249)
+  passed `backend`, `backend-postgres`, `frontend`, `compose-config`, and
+  `helm`; `docker-build-scan` was skipped on `main` as designed. Security Scan
+  run
+  [48350276339](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350276339)
+  passed `trivy-fs`.
+- Build and Publish run
+  [48350274134](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134)
+  passed `Preflight`, all four publish jobs (backend/frontend × amd64/arm64),
+  and both manifest merges. `update-gitops` was skipped because
+  `GITOPS_UPDATE_ENABLED` is unset.
+- New tags for both components: `sha-b46175fa4493ffb0f56ea9460216051fc65e758c`,
+  plus `-amd64` and `-arm64`; no `latest`. Backend index digest
+  `sha256:a182d52c047eee09351c4d6b6bbe88d3d298442ee2755b13ea12fe019d754ced`;
+  frontend index digest
+  `sha256:bfe76bb6cbf6cd02f4f0d9490a7b51cdf8967d5c65682047c14326404312d7e3`.
+  Both indexes contain `linux/amd64` and `linux/arm64`, and anonymous
+  `docker buildx imagetools inspect` succeeded.
+- The chart still defaults to the M3 image SHA; the M5 GitOps decision moves it.
+
+Exit criteria met: app Ready in Minikube via Helm; FR-06. M4 is complete.
 
 ### Milestone 5 — Argo CD GitOps ⏳
 
@@ -429,8 +451,8 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 4. **GitOps bot-push strategy (pending, M5).** Choose a ruleset bypass actor, a
    bot PR, or a fine-grained `GITOPS_TOKEN`; then set
    `GITOPS_UPDATE_ENABLED=true`. The job remains dormant until then.
-5. **Optional `helm` required check (pending).** The CI job exists and is
-   recommended as the eighth required check; branch protection currently
-   requires seven. The owner decides whether to add it.
+5. **`helm` required check (complete).** The CI job exists and was added to
+   branch protection after the M4 PR passed; `helm` is the eighth required
+   check.
 6. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
    Grafana charts (choose in M6 based on measured RAM).

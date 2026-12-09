@@ -1,11 +1,11 @@
 # M4 Validation Record — Minikube and Helm
 
-Status: **complete — local validation passed; PR pending** (2026-12-09)
+Status: **complete — merged and remotely validated** (2026-12-09)
 
 This record captures the local evidence for Milestone 4: chart validation, the
 Minikube deployment, CRUD smoke testing, persistence, runtime hardening,
-upgrade, and cleanup. The pull request has not been opened, so no remote CI, PR,
-or branch-protection run results are recorded here.
+upgrade, and cleanup. It also records the merged pull request and the trusted
+`main` runs that followed it.
 
 Related: [M4 execution plan](milestone-4-plan.md) and
 [Kubernetes deployment guide](kubernetes-deployment.md).
@@ -126,7 +126,46 @@ completed, the previously created task was returned successfully, and the PVC
 remained Bound. The backend rollout restart also re-ran the migration init
 containers and produced a Ready pod.
 
-## 5. Cleanup evidence
+## 5. Remote validation and merge
+
+The M4 pull request is
+[PR #3](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/3);
+it was merged into `main` at
+`b46175fa4493ffb0f56ea9460216051fc65e758c`.
+
+| Run | Result |
+|---|---|
+| [CI 48350274249](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274249) | Success. `backend`, `backend-postgres`, `frontend`, `compose-config`, and `helm` passed; `docker-build-scan` was skipped on `main` as designed. |
+| [Security Scan 48350276339](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350276339) | Success. `trivy-fs` passed. |
+| [Build and Publish 48350274134](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134) | Success. `Preflight`, all four publish jobs (backend/frontend × amd64/arm64), and both manifest merges passed; `Update GitOps values` was skipped because `GITOPS_UPDATE_ENABLED` is unset. |
+
+Branch protection now requires eight checks, including `helm`: `backend`,
+`backend-postgres`, `frontend`, `docker-build-scan (backend)`,
+`docker-build-scan (frontend)`, `compose-config`, `trivy-fs`, and `helm`.
+
+Both components were published with these tags (and no `latest`):
+
+```text
+sha-b46175fa4493ffb0f56ea9460216051fc65e758c
+sha-b46175fa4493ffb0f56ea9460216051fc65e758c-amd64
+sha-b46175fa4493ffb0f56ea9460216051fc65e758c-arm64
+```
+
+Both final indexes contain `linux/amd64` and `linux/arm64`:
+
+| Component | Index digest |
+|---|---|
+| Backend | `sha256:a182d52c047eee09351c4d6b6bbe88d3d298442ee2755b13ea12fe019d754ced` |
+| Frontend | `sha256:bfe76bb6cbf6cd02f4f0d9490a7b51cdf8967d5c65682047c14326404312d7e3` |
+
+Anonymous `docker buildx imagetools inspect` succeeded for both indexes, so the
+M4 images are pullable without registry credentials.
+
+The chart defaults still reference the M3 image SHA (`sha-3b6ba4b…`). The M4
+merge images are published, and `update-gitops` will move the values only after
+the M5 GitOps push path is selected and `GITOPS_UPDATE_ENABLED` is set.
+
+## 6. Cleanup evidence
 
 ```bash
 helm uninstall task-board -n task-board
@@ -143,15 +182,10 @@ Observed:
 - A clean reinstall with `helm install task-board helm/task-board --namespace
   task-board --create-namespace --wait --timeout 10m` succeeded.
 
-## 6. Remaining follow-ups
+## 7. Remaining follow-ups
 
-- **Merge the M4 PR.** Open the pull request from `m4/minikube-helm`, let the
-  required checks pass, and merge. Add the PR and run URLs to this record once
-  they exist; no remote result is claimed yet.
-- **Owner decides the GitOps bot bypass.** Choose a ruleset bypass, a bot pull
-  request, or a fine-grained token strategy, document the decision in
+- **M5: owner decides the GitOps bot-push path.** Choose a ruleset bypass, a bot
+  pull request, or a fine-grained token strategy, document the decision in
   [ci-cd.md](ci-cd.md), and set `GITOPS_UPDATE_ENABLED=true` only after the path
-  is tested. Until then the `update-gitops` job remains dormant.
-- **Optional Helm CI required check.** If the Helm lint/template job is adopted
-  as a required check, add the `helm` check to branch protection and confirm it
-  on the M4 PR.
+  is tested. Until then the `update-gitops` job remains dormant, and the chart
+  keeps the M3 image SHA.

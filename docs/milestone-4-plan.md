@@ -1,6 +1,12 @@
 # Milestone 4 — Minikube and Helm Execution Plan
 
-Status: **approved — implementation and local validation complete; PR pending** (2026-12-09)
+Status: **complete — merged and validated end-to-end** (2026-12-09)
+
+Completion evidence: [PR #3](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/3)
+merged at `b46175fa4493ffb0f56ea9460216051fc65e758c`; the trusted `main` publish
+run
+[48350274134](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134)
+passed.
 
 Goal: package the Task Board as a Helm chart and deploy the same published
 images to a local Minikube cluster. The frontend must be reachable through a
@@ -40,8 +46,8 @@ Out of scope for M4:
 
 ## 2. Current state and assumptions
 
-- Milestones 1–3 are complete and validated end-to-end; `main` includes the
-  branch-protection rule with seven required checks.
+- Milestones 1–4 are complete and validated end-to-end; `main` includes the
+  branch-protection rule with eight required checks, including `helm`.
 - Published images are public in GHCR and anonymously pullable:
   - `ghcr.io/vishruthmd/cloud-native-devsecops-platform/backend:sha-3b6ba4b…`
   - `ghcr.io/vishruthmd/cloud-native-devsecops-platform/frontend:sha-3b6ba4b…`
@@ -51,8 +57,9 @@ Out of scope for M4:
 - Minikube profile `minikube` uses the Docker driver and containerd 2.3.4,
   with 2 CPUs, 4096 MiB memory, and a 20 GB disk. The node is Ready and the
   default StorageClass is `standard` (minikube-hostpath).
-- The chart defaults to the last published M3 image SHA. CI updates the tags
-  only when the GitOps job is enabled.
+- The chart defaults to the last published M3 image SHA. The M4 merge images
+  are published, but GitOps updates the tags only when the M5 push path is
+  enabled.
 - Branch protection blocks the existing `update-gitops` bot push. M4 therefore
   gates that job behind a repository variable and completes without it.
 
@@ -203,9 +210,9 @@ job then updates the two image tags and commits with `[skip ci]`.
 | M4.7b | CI `helm` job with Helm v3.22.2 lint/template validation | committed |
 | M4.8 | Local Minikube install/deploy/smoke/persistence validation | complete |
 | M4.9 | Deployment, setup, README, architecture, and validation docs | committed |
-| M4.10 | PR, branch-protection review, merge | pending owner |
+| M4.10 | PR, branch-protection review, merge | merged |
 
-## 7. Local validation results
+## 7. Validation results
 
 Environment:
 
@@ -237,6 +244,13 @@ Results:
 - Runtime checks: UIDs 10001 (backend), 101 (frontend), 999 (PostgreSQL); all
   three containers have a read-only root filesystem; `/tmp` is writable.
 
+Remote validation (2026-12-09): PR #3 merged at `b46175fa4493ffb0f56ea9460216051fc65e758c`.
+The `main` CI, Security Scan, and Build and Publish runs passed, including the
+new required `helm` check. Both components published
+`sha-b46175fa4493ffb0f56ea9460216051fc65e758c` with `linux/amd64` and
+`linux/arm64`, anonymous pulls succeeded, and `update-gitops` was skipped because
+`GITOPS_UPDATE_ENABLED` is unset.
+
 ## 8. Risks and mitigations
 
 | Risk | Mitigation |
@@ -266,16 +280,14 @@ Results:
 | `docs/implementation-plan.md` | update | M4 decisions and validation record |
 | `Makefile` | update | `helm-lint`, `helm-template` |
 | `.github/workflows/build-publish.yaml` | update | GitOps variable guard |
-| `.github/workflows/ci.yaml` | update | Helm lint/template CI job; add `helm` to required checks if desired |
+| `.github/workflows/ci.yaml` | update | Helm lint/template CI job and `helm` required check |
 
 ## 10. Owner actions and attention
 
-1. Review and merge the M4 PR.
-2. After M4, decide the GitOps bot-push strategy and set
-   `GITOPS_UPDATE_ENABLED=true` in M5.
-3. The Helm CI job exists; add `helm` to the branch-protection required checks
-   if chart validation should block merges.
-4. Keep the Minikube profile resource limits in mind; monitoring is deferred
+1. After M4, decide the GitOps bot-push strategy and set
+   `GITOPS_UPDATE_ENABLED=true` in M5. Until then the `update-gitops` job stays
+   dormant and the chart keeps the M3 image SHA.
+2. Keep the Minikube profile resource limits in mind; monitoring is deferred
    to M6.
 
 ## 11. Definition of done
@@ -288,5 +300,7 @@ Results:
 - [x] Port-forward access is documented.
 - [x] Cleanup and clean reinstall are validated.
 - [x] GitOps job is safely dormant under branch protection.
-- [ ] M4 docs and PR are merged.
-- [x] Helm CI job is added and validated; adding it as a required check is an owner action.
+- [x] M4 docs and PR are merged.
+- [x] Helm CI job is added, validated, and active as the eighth required check.
+
+Next action: M5 Argo CD and the GitOps bot-push decision.
