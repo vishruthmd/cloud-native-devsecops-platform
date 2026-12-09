@@ -5,25 +5,25 @@
 The platform demonstrates one code change travelling from Git to a monitored
 Kubernetes workload. The business domain (a task board) is intentionally small.
 
+Delivery path: pull request → CI validation → merge to `main` → image
+build/scan → GHCR → GitOps values commit → Argo CD → Minikube.
+
 ```text
-┌──────────────┐   push/PR    ┌───────────────┐   publish   ┌────────────┐
-│  Developer   │ ───────────▶ │  GitHub repo  │ ──────────▶ │    GHCR    │
-└──────────────┘              └───────┬───────┘             └─────┬──────┘
-                                      │ Actions                   │ pull
-                                      ▼                           ▼
-                              ┌───────────────┐           ┌──────────────┐
-                              │ CI / security │           │   Minikube   │
-                              │    scans      │           │              │
-                              └───────────────┘           │  Argo CD     │
-                                                          │  Helm        │
-                                                          │  workloads   │
-                                                          └──────┬───────┘
-                                                                 │ scrape
-                                                          ┌──────▼───────┐
-                                                          │ Prometheus   │
-                                                          │ Grafana      │
-                                                          └──────────────┘
+PR ──▶ CI validation ──▶ merge to main ──▶ build + scan ──▶ GHCR
+                                                             │
+                                                             ▼
+                                                   GitOps values commit
+                                                   (image tag, not built)
+                                                             │
+                                                             ▼
+                                                  Argo CD ──▶ Minikube
+                                                                  │
+                                                                  ▼
+                                                         Prometheus / Grafana
 ```
+
+Argo CD reconciles the Helm chart from Git, and Minikube pulls the referenced
+immutable image from GHCR.
 
 ## 2. Application components
 
@@ -137,16 +137,41 @@ placeholders. The defaults are not production credentials.
 
 ## 8. Delivery design
 
-1. PRs run lint, tests, builds, and filesystem/config scans.
-2. Pushes to `main` build images and scan them with Trivy.
-3. Trusted builds push to GHCR tagged with the full commit SHA (human-readable
-   tags may be added; deployment uses the SHA).
-4. A bot commit updates the Helm values image tag. That commit only touches
-   deployment configuration and therefore does not rebuild images.
-5. Argo CD reconciles the Helm chart from Git. `kubectl` edits are drift and are
+M3 implements the GitHub Actions half of this flow; Helm, Minikube, and Argo CD
+are added in M4–M5.
+
+1. PRs run `ci.yaml`: backend lint/tests, a PostgreSQL migration and API smoke
+   test, frontend lint/tests/build, an amd64 Docker build with a Trivy image
+   gate, and Compose validation. `security-scan.yaml` adds a blocking Trivy
+   filesystem, secret, and misconfiguration scan plus SARIF.
+2. Pushes to `main` run the same validation and `build-publish.yaml`. The
+   publish workflow is main-only and guarded by
+   `github.ref == 'refs/heads/main'`, so a feature-branch dispatch cannot push.
+3. Each component is built natively on `ubuntu-24.04` (amd64) and
+   `ubuntu-24.04-arm` (arm64). Each platform image is scanned with Trivy before
+   it is pushed as `sha-<full SHA>-amd64` or `sha-<full SHA>-arm64`. A merge job
+   combines the scanned platform images into the multi-arch
+   `sha-<full SHA>` manifest. QEMU is not used.
+4. Only the `publish` and `merge` jobs receive `packages: write`; PR workflows
+   never log in to GHCR and never push. `update-gitops` is the only job with
+   `contents: write`.
+5. The GitOps job is implemented behind a `helm/task-board/values.yaml`
+   existence guard and stays dormant until M4. When active, it rewrites
+   `.backend.image.tag` and `.frontend.image.tag` and commits as
+   `github-actions[bot]`.
+6. Loop prevention: `build-publish.yaml` ignores `helm/**`, `argocd/**`,
+   `docs/**`, and Markdown-only pushes; the bot commit ends in `[skip ci]`; and
+   pushes made with `GITHUB_TOKEN` do not start new workflow runs.
+7. Argo CD reconciles the Helm chart from Git. `kubectl` edits are drift and are
    reverted (or demonstrated and reconciled).
-6. Rollback = revert the Git commit or set the values to a previously published
+8. Deployment uses the immutable full-SHA tag; `latest` is never produced.
+9. Rollback = revert the Git commit or set the values to a previously published
    immutable tag.
+
+The runtime Dockerfiles apply distro security updates during the image build so
+the Trivy gate does not fail on fixable base-image CVEs. The trade-off is
+package drift between builds; every build is re-scanned and base-image refreshes
+remain part of maintenance.
 
 ## 9. Observability design
 

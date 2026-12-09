@@ -25,6 +25,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
 
+# Apply Debian security updates: the pinned base image still ships fixable
+# CVEs, and Trivy re-scans every built image.
+RUN apt-get update \
+    && apt-get -y upgrade \
+    && rm -rf /var/lib/apt/lists/*
+
 ARG GIT_SHA=local
 ARG APP_VERSION=0.1.0
 

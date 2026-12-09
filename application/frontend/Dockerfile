@@ -24,6 +24,11 @@ ARG APP_VERSION=0.1.0
 
 ENV BACKEND_UPSTREAM=backend:8000
 
+# Apply Alpine security updates: the pinned base image still ships fixable
+# CVEs, and Trivy re-scans every built image.
+USER root
+RUN apk upgrade --no-cache
+
 COPY --from=build --chown=101:101 /app/dist /usr/share/nginx/html
 COPY --chown=101:101 docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 
