@@ -307,8 +307,9 @@ skipped because `GITOPS_UPDATE_ENABLED` was unset; it was activated later in M5
    deploy key, **Deploy keys** is on the `main` ruleset bypass with mode
    **Always**, the old classic rule was removed, and
    `GITOPS_UPDATE_ENABLED=true`. Bot commit `5f59a7e` updated the chart tags to
-   `sha-29d01e4…`. Remaining M5 work is Argo CD installation and
-   reconciliation.
+   `sha-29d01e4…`. Argo CD installation and reconciliation were then completed
+   in M5; PR #6 merged and the post-merge loop is verified
+   ([m5-validation.md](m5-validation.md)).
 2. Keep the Minikube profile resource limits in mind; monitoring is deferred
    to M6.
 
@@ -327,5 +328,7 @@ skipped because `GITOPS_UPDATE_ENABLED` was unset; it was activated later in M5
 - [x] M4 docs and PR are merged.
 - [x] Helm CI job is added, validated, and active as the eighth required check.
 
-Next action: M6 Prometheus and Grafana monitoring; the M5 PR is pending, and the
-deploy-key GitOps push path is active.
+Next action: M6 Prometheus and Grafana monitoring; M5 merged as PR #6 at
+`ac58968` and its post-merge loop is verified
+([m5-validation.md](m5-validation.md)). The deploy-key GitOps push path is
+active.

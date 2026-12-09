@@ -1,13 +1,15 @@
 # M5 Validation Record — Argo CD GitOps
 
-Status: **complete locally — PR pending** (2026-12-09/10 UTC)
+Status: **merged and post-merge verified** (2026-12-09 UTC)
 
 Branch: `m5/argocd-gitops`
 
-This record captures the observed pre-merge evidence for Milestone 5: the pinned
-Argo CD v3.6.4 installation, adoption of the running `task-board` release, the
-sync, drift, and rollback demonstrations, the image-tag loop, and local checks.
-Post-merge evidence is explicitly separated and pending.
+This record captures the observed pre-merge evidence for Milestone 5 — the
+pinned Argo CD v3.6.4 installation, adoption of the running `task-board`
+release, the sync, drift, and rollback demonstrations, the image-tag loop, and
+local checks — and the post-merge evidence: PR #6, the successful checks,
+merge, post-merge workflow runs, bot commit, and Argo CD auto-sync. The
+post-merge evidence is separated in section 10.1.
 
 Related: [M5 execution plan](milestone-5-plan.md),
 [Argo CD operations guide](argocd-gitops.md),
@@ -18,15 +20,16 @@ Related: [M5 execution plan](milestone-5-plan.md),
 | Phase | Scope | Status |
 |---|---|---|
 | Pre-merge local (this record) | Install, access, adoption, all three demos, image-loop review, local checks | Complete |
-| Post-merge | PR checks, merge, fresh publish and bot commit, Argo CD auto-sync of it | Pending |
+| Post-merge | PR checks, merge, fresh publish and bot commit, Argo CD auto-sync of it | Complete (section 10.1) |
 
 Scope is Minikube only: non-HA Argo CD in `argocd`, one `task-board` Application
 tracking `helm/task-board` on `main`, and one temporary demo branch. No
 application code, chart behavior, ingress, TLS, paid resource, or branch
-protection was changed. The final pre-merge state is `Synced`/`Healthy` on
-`main` at `5f59a7e82445df2336eb446d504fb6f334778493` with both deployments on
-`sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`; no post-merge evidence is
-claimed.
+protection was changed. The pre-merge final state was `Synced`/`Healthy`
+on `main` at `5f59a7e82445df2336eb446d504fb6f334778493` with both deployments
+on `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`. After the merge, the
+Application is `Synced`/`Healthy` at `7bbcf94` with both deployments on
+`sha-ac589686…` (section 10.1).
 
 ## 2. Environment
 
@@ -41,9 +44,9 @@ claimed.
 | Default StorageClass | `standard` |
 | Argo CD / app namespaces | `argocd` / `task-board` |
 | Helm release | `task-board`, revision 4, chart `task-board-0.1.0` |
-| Deployed images | Backend and frontend both `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40` |
+| Deployed images (pre-merge) | Backend and frontend both `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40` |
 | Repository | Public, `https://github.com/vishruthmd/cloud-native-devsecops-platform.git` |
-| `main` HEAD | `5f59a7e82445df2336eb446d504fb6f334778493` (bot values commit, 2026-12-09T17:41:05Z) |
+| `main` HEAD (pre-merge) | `5f59a7e82445df2336eb446d504fb6f334778493` (bot values commit, 2026-12-09T17:41:05Z) |
 | Implementation branch | `m5/argocd-gitops` |
 | Demo branch | Temporary `m5/gitops-demo`, cut from `main` |
 | Required checks | Eight, unchanged: `backend`, `backend-postgres`, `frontend`, `docker-build-scan (backend)`, `docker-build-scan (frontend)`, `compose-config`, `trivy-fs`, `helm` |
@@ -264,7 +267,8 @@ deleted.
 | 3 | `cc56b7e` | `00:09:13` | `18:39:13Z` |
 
 The final restore to `main` at `5f59a7e` did not create an additional history
-entry; no new sync operation with a new revision is claimed for it.
+entry; no new sync operation with a new revision is claimed for it. The later
+post-merge sync added history ID 4 at `7bbcf94` (section 10.1).
 
 ## 10. Image-tag update loop
 
@@ -284,12 +288,35 @@ head SHA returned `0`.
 
 The loop is observed through the existing bot commit: publish updated only the
 values file, the bot commit triggered no workflows, and Argo CD adopted that
-revision. No new `main` push was performed during M5, so a fresh post-merge bot
-commit and its auto-sync have not been observed. The post-merge checks are
-therefore pending: PR merge, publish run, a fresh bot commit touching only
-`helm/task-board/values.yaml`, zero runs for its head SHA, and Argo sync with
-live tags matching it. The expected loop remains: merge to `main` → publish →
-`update-gitops` bot commit → no rebuild → Argo sync → rollout.
+revision. A fresh post-merge bot commit had not been observed when the pre-merge
+record was written; it was observed after the merge and is recorded in section
+10.1. The expected loop is: merge to `main` → publish → `update-gitops` bot
+commit → no rebuild → Argo sync → rollout.
+
+### 10.1 Post-merge verification
+
+Observed after PR #6 merged on 2026-12-09. All times are UTC.
+
+| Item | Observed evidence |
+|---|---|
+| PR | [#6 "Argo CD GitOps for task-board"](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/6), merged by `vishruthmd` at `19:09:01`, merge commit [`ac58968`](https://github.com/vishruthmd/cloud-native-devsecops-platform/commit/ac589686fc59ccfa1cbd1dbcde8e06a8acee7a35); parents [`5f59a7e`](https://github.com/vishruthmd/cloud-native-devsecops-platform/commit/5f59a7e82445df2336eb446d504fb6f334778493) and `fe053f5` |
+| PR head checks | Head [`fe053f5`](https://github.com/vishruthmd/cloud-native-devsecops-platform/commit/fe053f533649638202ec2391dea500e16b20d18d): all 9 check runs passed — the eight required checks (`backend`, `backend-postgres`, `frontend`, `docker-build-scan (backend)`, `docker-build-scan (frontend)`, `compose-config`, `trivy-fs`, `helm`) plus `Trivy` |
+| Post-merge CI | [Run 48382408956](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48382408956) success on merge SHA `ac58968` |
+| Post-merge security | [Run 48382408970](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48382408970) success |
+| Post-merge publish | [Run 48382409383](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48382409383) success; all jobs passed: Preflight, Publish backend amd64/arm64, Publish frontend amd64/arm64, Merge frontend and backend manifests, Update GitOps values |
+| Bot commit | [`7bbcf94`](https://github.com/vishruthmd/cloud-native-devsecops-platform/commit/7bbcf9489f96fedb61cbdb7d58c6a1a198397682) at `19:10:45`; changed only `helm/task-board/values.yaml`, with both tags set to `sha-ac589686fc59ccfa1cbd1dbcde8e06a8acee7a35` |
+| Zero workflow runs | GitHub API query for `7bbcf94` returned `total_count=0` |
+| Argo CD history | ID 4, `main (7bbcf94)`, at `19:10:54` |
+| Argo CD status | Application `Synced`/`Healthy` at `7bbcf94`, target `main`, self-heal and prune true |
+| Workloads and image tags | Backend and frontend `1/1` on `sha-ac589686fc59ccfa1cbd1dbcde8e06a8acee7a35`; PVC `data-task-board-postgresql-0` `Bound` at 1Gi |
+| Final CRUD smoke | Passed after the post-merge rollout against `http://127.0.0.1:18080/api`; task `d6e1727c-5ba8-418b-9c61-4de35c52b379` created and deleted; final status observed at `19:12:19` |
+| Direct push | None by us; the owner performed the merge in GitHub |
+
+The full loop was therefore observed end to end: merge → post-merge publish and
+scans → `update-gitops` bot commit touching only the values file → zero workflow
+runs for that commit → Argo CD auto-sync to `7bbcf94` → rollout and passing CRUD
+smoke. This evidence is post-merge and does not alter the pre-merge observations
+above.
 
 ## 11. Local validation checks
 
@@ -320,7 +347,10 @@ live tags matching it. The expected loop remains: merge to `main` → publish �
 - **Pre-merge branch demo.** The demos ran on `m5/gitops-demo` because `main` is protected; only the live `targetRevision` was patched, the committed manifest always said `main`, and the live value was restored.
 - **Automatic poll window.** Polling did not update the displayed revision during the three-minute observation; detection used `--refresh` at `18:36:21Z`, and no poll interval or failure beyond that window is claimed.
 - **Fast self-heal.** The first drift attempt reconciled before `OutOfSync` could be read; self-heal was temporarily disabled on the live Application solely to capture detection, then restored. The committed policy was never changed.
-- **Post-merge loop pending.** No publish run, fresh bot commit, zero-run result, or Argo sync after the M5 merge has been observed; section 10 marks it pending rather than inferring it from the pre-M5 run.
+- **Post-merge loop verified.** After the merge, publish run 48382409383 created
+  bot commit `7bbcf94`, which triggered zero workflow runs and auto-synced in
+  Argo CD at `19:10:54`; section 10.1 records the evidence. The pre-merge
+  observations above are unchanged.
 - **Port-forward only.** The UI and API were reached through port-forward on host port 8081 with a self-signed certificate; no ingress or TLS was configured.
 - **Non-HA.** One application controller, repo server, server, Redis, and Dex are intentional for single-node Minikube; no HA, SSO, or production hardening.
 - **PVC is not tracked.** `data-task-board-postgresql-0` is created by the StatefulSet's `volumeClaimTemplates` and is not one of the eight resources; it stayed `Bound` at 1Gi throughout.
@@ -329,7 +359,7 @@ live tags matching it. The expected loop remains: merge to `main` → publish �
 
 ## 14. Follow-ups and definition of done
 
-Completed locally:
+Completed locally (pre-merge):
 
 - [x] Argo CD v3.6.4 is pinned, checksum-verified, and installed with server-side apply; all seven pods are Running with zero restarts and no OOM kills.
 - [x] The existing release is adopted with eight tracked resources, an empty diff, PVC continuity, Helm revision 4, and a passing CRUD smoke test.
@@ -338,12 +368,15 @@ Completed locally:
 - [x] `helm lint`, `helm template`, the server-side Argo CD install dry-run, the Application server dry-run, the kustomize render, `make ci-lint`, `make scan-fs`, and `git diff --check` pass.
 - [x] No secrets, paid resources, ingress/TLS, Helm writes after adoption, or branch-protection/required-check changes were introduced.
 
-Pending:
+Completed post-merge:
 
-- [ ] Open the `m5/argocd-gitops` → `main` PR, confirm all eight required checks pass, and merge it.
-- [ ] After merge, observe the first non-ignored `main` publish, the fresh bot commit touching only `helm/task-board/values.yaml`, zero workflow runs for that commit, and Argo CD auto-sync with live images matching the bot tags; record the run ID, bot SHA, Argo revision, and timestamps.
+- [x] PR #6 was merged by the owner after all nine check runs on head `fe053f5` passed, including the eight required checks; no direct push to `main` was made by us.
+- [x] Post-merge CI run 48382408956, Security Scan run 48382408970, and Build and Publish run 48382409383 all succeeded on merge SHA `ac58968`, with every Build and Publish job passing.
+- [x] Bot commit `7bbcf94` changed only `helm/task-board/values.yaml`, set both tags to `sha-ac589686…`, and triggered zero workflow runs.
+- [x] Argo CD synced `main` to `7bbcf94` (history ID 4 at `19:10:54`), reported `Synced`/`Healthy`, and ran both deployments at `1/1` on `sha-ac589686…` with the PVC `Bound` at 1Gi.
+- [x] Full CRUD smoke passed after the rollout; final status was observed at `19:12:19`.
 
-Owner actions: open and merge the PR; keep the eight checks and the deploy-key
-ruleset bypass unchanged; no Argo CD repository credential is needed while the
-repository is public. After the post-merge observation, the temporary
-`m5/gitops-demo` branch can be deleted.
+Owner actions: complete. The PR was merged in GitHub by the owner, and no direct
+push to `main` was made. Keep the eight checks and the deploy-key ruleset bypass
+unchanged; no Argo CD repository credential is needed while the repository is
+public. The temporary `m5/gitops-demo` branch can still be deleted.

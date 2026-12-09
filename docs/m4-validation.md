@@ -196,9 +196,11 @@ Observed:
   `GITOPS_UPDATE_ENABLED=true`.
   Run 48364284636 and bot commit `5f59a7e` validated the path, and the chart
   values now reference `sha-29d01e4…`.
-- **M5: Argo CD reconciliation (complete locally).** Argo CD v3.6.4 was
+- **M5: Argo CD reconciliation (complete and merged).** Argo CD v3.6.4 was
   installed non-HA in `argocd`, the Application adopted the existing
   `task-board` release with eight tracked resources and the PVC preserved, and
   sync, drift/self-heal, and Git rollback were validated locally on 2026-12-09.
-  Evidence is in [m5-validation.md](m5-validation.md). The M5 PR and post-merge
-  loop verification are still pending.
+  PR #6 merged at `ac58968`, and the post-merge publish-to-Argo loop is verified:
+  bot commit `7bbcf94` triggered zero runs and synced as `main (7bbcf94)`,
+  leaving the Application `Synced`/`Healthy`. Evidence is in
+  [m5-validation.md](m5-validation.md).

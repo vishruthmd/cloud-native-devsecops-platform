@@ -2,9 +2,10 @@
 
 This guide covers the installed Argo CD v3.6.4 GitOps setup on local Minikube:
 topology, bootstrap, access, ownership, sync, drift, rollback, the image-tag
-loop, troubleshooting, cleanup, and security. Validated state:
-`Synced`/`Healthy` on `main` at `5f59a7e...`; evidence is in
-[m5-validation.md](m5-validation.md).
+loop, troubleshooting, cleanup, and security. Post-merge state: Application
+`Synced`/`Healthy` at `7bbcf94...` on `main`, both deployments on
+`sha-ac589686...`. PR #6 merged at `ac58968`, and the post-merge bot commit and
+Argo CD sync were verified; evidence is in [m5-validation.md](m5-validation.md).
 
 ## 1. Purpose and topology
 
@@ -155,7 +156,9 @@ argocd app history task-board
 kubectl -n argocd get applications.argoproj.io
 ```
 
-Expected: `Synced` to `main` at `5f59a7e...`, `Healthy`. `argocd app resources`
+Expected: `Synced` to the current `main` revision (during M5 validation this
+was `5f59a7e...`; after the M5 merge it is `7bbcf94...`), `Healthy`.
+`argocd app resources`
 lists eight chart resources; the PVC is checked separately, and history is
 bounded at 10 revisions. Diff output should be empty or metadata-only. `--refresh` compares
 immediately; otherwise the controller reconciles every three minutes. Automated
@@ -266,6 +269,11 @@ Observed: run `48364284636` passed all four publish jobs, both merge jobs, and
 `update-gitops`; bot commit `5f59a7e` changed only
 `helm/task-board/values.yaml`, set both tags to `sha-29d01e4...`, and triggered
 zero workflow runs.
+
+After the M5 merge, run `48382409383` produced bot commit `7bbcf94`, which
+changed only `helm/task-board/values.yaml`, set both tags to
+`sha-ac589686...`, and triggered zero workflow runs; Argo CD synced it as
+history ID 4.
 
 `build-publish.yaml` ignores pushes that only touch `helm/**` (also `argocd/**`,
 `docs/**`, `**/*.md`), and `[skip ci]` suppresses CI and security workflows with
