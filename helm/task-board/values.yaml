@@ -2,13 +2,14 @@
 
 nameOverride: ""
 fullnameOverride: ""
+
 backend:
   replicaCount: 1
   image:
     repository: ghcr.io/vishruthmd/cloud-native-devsecops-platform/backend
     # CI replaces this with the immutable sha-<commit> tag published by the
     # build workflow. Never change it to "latest" in Git.
-    tag: sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40
+    tag: sha-3b6ba4bc2aa02587377dfa8ee91fb61e84c3ed58
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -45,13 +46,14 @@ backend:
       periodSeconds: 5
       timeoutSeconds: 3
       failureThreshold: 6
+
 frontend:
   replicaCount: 1
   image:
     repository: ghcr.io/vishruthmd/cloud-native-devsecops-platform/frontend
     # CI replaces this with the immutable sha-<commit> tag published by the
     # build workflow. Never change it to "latest" in Git.
-    tag: sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40
+    tag: sha-3b6ba4bc2aa02587377dfa8ee91fb61e84c3ed58
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -88,12 +90,14 @@ frontend:
       periodSeconds: 10
       timeoutSeconds: 3
       failureThreshold: 3
+
 config:
   appEnv: production
   logLevel: info
   corsOrigins: "http://localhost:8080,http://127.0.0.1:8080"
   dbConnectTimeout: "3"
   backendUpstream: task-board-backend:8000
+
 postgresql:
   image:
     repository: postgres
@@ -142,6 +146,7 @@ postgresql:
       periodSeconds: 5
       timeoutSeconds: 3
       failureThreshold: 6
+
 migration:
   enabled: true
   resources:
