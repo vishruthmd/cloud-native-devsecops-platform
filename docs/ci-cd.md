@@ -1,10 +1,11 @@
 # CI/CD Pipeline
 
 The delivery pipeline validates every pull request, scans the repository, and
-publishes immutable multi-architecture images to GHCR only from `main`. It runs on GitHub-hosted runners and uses the built-in `GITHUB_TOKEN`;
-no repository secrets are required. Third-party actions are pinned to full
-commit SHAs, permissions are granted per job, and an image is never pushed before
-its Trivy scan passes.
+publishes immutable multi-architecture images to GHCR only from `main`. It runs
+on GitHub-hosted runners and uses the built-in `GITHUB_TOKEN`; no repository
+secrets are required. Third-party actions are pinned to full commit SHAs,
+permissions are granted per job, and an image is never pushed before its Trivy
+scan passes.
 
 Workflows live in `.github/workflows/`:
 

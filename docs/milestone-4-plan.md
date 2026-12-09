@@ -46,7 +46,7 @@ Out of scope for M4:
 
 ## 2. Current state and assumptions
 
-- Milestones 1–3 are complete and validated end-to-end; `main` includes the
+- Milestones 1–4 are complete and validated end-to-end; `main` includes the
   branch-protection rule with eight required checks, including `helm`.
 - Published images are public in GHCR and anonymously pullable:
   - `ghcr.io/vishruthmd/cloud-native-devsecops-platform/backend:sha-3b6ba4b…`

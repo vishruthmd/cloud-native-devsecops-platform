@@ -159,9 +159,7 @@ Both final indexes contain `linux/amd64` and `linux/arm64`:
 | Frontend | `sha256:bfe76bb6cbf6cd02f4f0d9490a7b51cdf8967d5c65682047c14326404312d7e3` |
 
 Anonymous `docker buildx imagetools inspect` succeeded for both indexes, so the
-M4 images are pullable without registry credentials. The new M4 tags were also
-deployed to the local Minikube release with `helm upgrade --set` and passed the
-full CRUD smoke test.
+M4 images are pullable without registry credentials.
 
 The chart defaults still reference the M3 image SHA (`sha-3b6ba4b…`). The M4
 merge images are published, and `update-gitops` will move the values only after
