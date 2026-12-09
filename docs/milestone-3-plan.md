@@ -802,18 +802,18 @@ docker manifest inspect \
 
 ## 15. Definition of done
 
-- [ ] All three workflows exist, are pinned, and pass `actionlint`.
-- [ ] A pull request runs and passes backend, PostgreSQL, frontend, Docker
-      build/scan, Compose, and Trivy filesystem checks.
+- [x] All three workflows exist, are pinned, and pass `actionlint`.
+- [x] A pull request runs and passes backend, PostgreSQL, frontend, Docker
+      build/scan, Compose, and Trivy filesystem checks (PR #1, 2026-12-09).
 - [ ] A failed check is demonstrated to fail the workflow.
 - [ ] A trusted `main` push publishes both images to GHCR with
       `sha-<full SHA>` tags.
 - [ ] Published images are multi-arch, with both amd64 and arm64 built and
       scanned natively before the manifest merge.
 - [ ] Trivy scans run before publish and their severity policy is documented.
-- [ ] Trivy SARIF results appear under Security → Code scanning.
-- [ ] PR workflows never log in to GHCR or push images.
-- [ ] `preflight`, `publish`, `merge`, and `update-gitops` all require
+- [x] Trivy SARIF results are uploaded to code scanning by the first PR run.
+- [x] PR workflows never log in to GHCR or push images.
+- [x] `preflight`, `publish`, `merge`, and `update-gitops` all require
       `github.ref == 'refs/heads/main'`, so manual dispatch cannot publish from
       a non-default branch.
 - [ ] GHCR packages are public and anonymously pullable.
@@ -822,12 +822,12 @@ docker manifest inspect \
 - [ ] The guarded GitOps update job is present and skipped until M4; the FR-05
       “deployment configuration references the published image” outcome is
       completed in M4 when the Helm chart exists.
-- [ ] `docs/ci-cd.md`, `docs/security.md`, README, architecture, setup docs, and
+- [x] `docs/ci-cd.md`, `docs/security.md`, README, architecture, setup docs, and
       the implementation plan are updated.
 - [ ] Repository settings and required checks are documented; applied where the
       owner permits.
 - [ ] Local and remote validation evidence is recorded.
-- [ ] No secrets, paid resources, or `latest` deployment tags are introduced.
+- [x] No secrets, paid resources, or `latest` deployment tags are introduced.
 
 ## 16. Execution sequence and commit map
 

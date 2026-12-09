@@ -6,8 +6,8 @@ through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
 > **Status:** Milestones 1–2 are complete and validated. The Milestone 3 GitHub
-> Actions workflows are implemented and locally validated; the first remote
-> pull-request run and the first `main` publish are pending. Docker Compose
+> Actions workflows are implemented, locally validated, and passing on the first
+> pull request; the first trusted `main` publish is pending merge. Docker Compose
 > remains the supported local runtime. Helm, GitOps, and monitoring follow in
 > Milestones 4–7. See [docs/implementation-plan.md](docs/implementation-plan.md)
 > for the live plan.
@@ -23,9 +23,9 @@ Minikube — with no paid cloud infrastructure.
 | Backend tests (`pytest`, 14 tests) and lint (`ruff`) | ✅ passing |
 | Frontend tests (Vitest/RTL, 4 tests), lint (`oxlint`), production build | ✅ passing |
 | Dockerfiles, Compose, health checks, persistent PostgreSQL volume | ✅ implemented + validated |
-| GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + locally validated |
-| Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + locally validated; HIGH/CRITICAL gate |
-| Docker image builds + Trivy image scans (amd64/arm64) | ✅ implemented; local amd64 scans clean after base-image security updates |
+| GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + locally validated + remote PR passed |
+| Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + locally validated + remote PR passed; HIGH/CRITICAL gate |
+| Docker image builds + Trivy image scans (amd64/arm64) | ✅ implemented; PR amd64 build/scan passed; local scans clean after base-image security updates |
 | GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ implemented; first trusted `main` publish pending |
 | Minikube, Helm, Argo CD, monitoring | ⏳ Milestones 4–7 |
 

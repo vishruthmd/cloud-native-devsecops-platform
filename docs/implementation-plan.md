@@ -237,16 +237,26 @@ make compose-down
 - Action pins were re-checked against upstream tags on 2026-12-09; CodeQL is
   pinned at v4.39.6.
 
-**Remote validation: branch pushed, PR not yet opened.** The branch
-`m3/github-actions-ci` is at commit `5015f6d` on `origin`. Open the pull request
-at
-<https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/new/m3/github-actions-ci>.
-No workflow run exists yet because the PR-only triggers have not fired. Record
-run URLs, conclusions, image digests, and the first `main` publish here once
-available.
+**Remote PR validation (2026-12-09): passed.** PR
+<https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/1> is open
+at commit `534e9dc` and GitHub reports it mergeable.
+
+- CI run <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307319>
+  concluded success. Jobs: `backend`, `backend-postgres`, `frontend`,
+  `docker-build-scan (backend)`, `docker-build-scan (frontend)`, and
+  `compose-config`.
+- Security Scan run
+  <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307350>
+  concluded success. `trivy-fs` ran the blocking scan, generated SARIF, uploaded
+  SARIF to code scanning, and uploaded the `trivy-fs-results` artifact.
+- `build-publish.yaml` did not run on the PR. Neither PR workflow logged in to
+  GHCR or contained an image push step.
+- The first trusted `main` publish, multi-arch manifest verification, and
+  anonymous GHCR pull remain pending until PR #1 is merged.
 
 Exit criteria: meaningful PR checks; trusted merge publishes traceable images.
-Remote evidence is still required before M3 is closed.
+Remote PR evidence is recorded; the first `main` publish is still required
+before M3 is fully closed.
 
 ### Milestone 4 — Minikube and Helm ⏳
 

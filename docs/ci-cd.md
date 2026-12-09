@@ -472,17 +472,22 @@ rootless Docker, adjust the socket path in the Trivy `-v` mount.
 
 ### First pull request
 
-- [ ] `make ci-lint`, `make scan-fs`, and the Compose config check pass locally.
-- [ ] Backend and frontend lint, tests, and builds pass locally.
-- [ ] Opening the PR shows the seven required checks and no `build-publish`
+Validated on PR #1 (2026-12-09) at commit `534e9dc`:
+
+- CI: <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307319>
+- Security Scan: <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48323307350>
+
+- [x] `make ci-lint`, `make scan-fs`, and the Compose config check pass locally.
+- [x] Backend and frontend lint, tests, and builds pass locally.
+- [x] Opening the PR shows the seven required checks and no `build-publish`
       run.
-- [ ] `backend`, `backend-postgres`, `frontend`, both
+- [x] `backend`, `backend-postgres`, `frontend`, both
       `docker-build-scan` matrix jobs, `compose-config`, and `trivy-fs` pass.
-- [ ] The CI and security logs contain no GHCR login and no image push.
-- [ ] A same-repository PR uploads SARIF to **Security → Code scanning**; a fork
+- [x] The CI and security logs contain no GHCR login and no image push.
+- [x] A same-repository PR uploads SARIF to **Security → Code scanning**; a fork
       PR produces the `trivy-fs-results` artifact instead.
 - [ ] Branch protection blocks merging until the checks pass and the branch is
-      up to date.
+      up to date. (Still to be applied by the repository owner.)
 
 ### First `main` publish
 
