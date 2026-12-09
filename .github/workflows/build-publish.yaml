@@ -1,0 +1,220 @@
+name: Build and Publish
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "helm/**"
+      - "argocd/**"
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      chart_exists: ${{ steps.chart_exists.outputs.chart_exists }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect Helm chart
+        id: chart_exists
+        shell: bash
+        run: |
+          if [[ -f helm/task-board/values.yaml ]]; then
+            echo "chart_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "chart_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Publish ${{ matrix.component }} (${{ matrix.arch }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - backend
+          - frontend
+        arch:
+          - amd64
+          - arm64
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image base
+        id: image
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          repo="${repo,,}"
+          echo "image=ghcr.io/${owner}/${repo}/${COMPONENT}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.image }}
+          tags: |
+            type=raw,value=sha-${{ github.sha }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.title=Task Board ${{ matrix.component }}
+            org.opencontainers.image.description=Task Board ${{ matrix.component }} container image
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=0.1.0
+          flavor: |
+            latest=false
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: application/${{ matrix.component }}
+          push: false
+          load: true
+          platforms: ${{ matrix.platform }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            APP_VERSION=0.1.0
+          cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}-${{ matrix.arch }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.meta.outputs.tags }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          version: v0.77.0
+
+      - name: Push scanned image
+        env:
+          IMAGE_TAG: ${{ steps.meta.outputs.tags }}
+        run: docker push "$IMAGE_TAG"
+
+  merge:
+    name: Merge ${{ matrix.component }} manifest
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - backend
+          - frontend
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image base
+        id: image
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          repo="${repo,,}"
+          echo "image=ghcr.io/${owner}/${repo}/${COMPONENT}" >> "$GITHUB_OUTPUT"
+
+      - name: Create multi-arch manifest
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          docker buildx imagetools create \
+            -t "${IMAGE}:sha-${GITHUB_SHA}" \
+            "${IMAGE}:sha-${GITHUB_SHA}-amd64" \
+            "${IMAGE}:sha-${GITHUB_SHA}-arm64"
+
+      - name: Verify multi-arch manifest
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: docker buildx imagetools inspect "${IMAGE}:sha-${GITHUB_SHA}"
+
+  update-gitops:
+    name: Update GitOps values
+    needs:
+      - preflight
+      - merge
+    if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Update Helm image tags
+        uses: mikefarah/yq@f2944b823f84906a127dbd29e4c2a3e60c4e550e # v4.54.3
+        with:
+          cmd: yq -i '.backend.image.tag = "sha-${{ github.sha }}" | .frontend.image.tag = "sha-${{ github.sha }}"' helm/task-board/values.yaml
+
+      - name: Commit and push changes
+        shell: bash
+        run: |
+          if git diff --quiet -- helm/task-board/values.yaml; then
+            echo "Image tags are already up to date; nothing to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add helm/task-board/values.yaml
+          git commit -m "chore(gitops): update image tags for ${GITHUB_SHA} [skip ci]"
+          git pull --rebase origin main
+          git push origin main
