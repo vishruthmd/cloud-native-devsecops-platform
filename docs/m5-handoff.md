@@ -2,6 +2,15 @@
 
 Status: handoff from the M4 session, 2026-12-09
 
+## Post-handoff execution note (2026-12-09)
+
+M5 was executed on `m5/argocd-gitops`: Argo CD v3.6.4 was installed and the
+existing `task-board` release was adopted, and sync, drift/self-heal, and Git
+rollback were validated locally. See [milestone-5-plan.md](milestone-5-plan.md),
+[argocd-gitops.md](argocd-gitops.md), and [m5-validation.md](m5-validation.md).
+The PR is pending. The rest of this file is the historical M4-to-M5 handoff and
+is unchanged.
+
 Read this file first, then inspect the current repository state before changing
 anything. This file is intentionally written as a handoff, not as the final M5
 plan. It is currently untracked at handoff time: commit it with the M5 plan (or

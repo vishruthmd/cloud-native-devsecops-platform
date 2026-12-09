@@ -1,8 +1,21 @@
 # Milestone 5 — Argo CD GitOps Execution Plan
 
-Status: **planned** — not yet executed or validated (2026-12-09)
+Status: **complete locally** — implemented and validated on 2026-12-09; PR pending
 
 Branch: `m5/argocd-gitops`
+
+## Outcome (2026-12-09)
+
+M5 was implemented and locally validated on `m5/argocd-gitops`; the PR is
+pending. Argo CD v3.6.4 was installed non-HA in `argocd`, and the Application
+adopted the existing `task-board` Helm release with eight tracked resources and
+the 1 GiB PVC preserved. Git sync, drift/self-heal, and Git rollback were
+observed, ending `Synced`/`Healthy` on `main` at `5f59a7e`. Local checks
+(`helm lint`, `helm template`, actionlint, Trivy filesystem scan, the Argo CD
+Application server dry-run, and the final CRUD smoke) passed. The M5 merge and
+the post-merge publish-to-sync loop remain pending owner actions. Evidence is in
+[m5-validation.md](m5-validation.md); the operations guide is
+[argocd-gitops.md](argocd-gitops.md).
 
 This plan installs Argo CD v3.6.4 in the existing Minikube cluster, adopts the
 running `task-board` Helm release with an Application that tracks
@@ -539,25 +552,28 @@ the repo is public; do not change the eight checks or the deploy-key bypass.
 
 ## 12. Definition of done
 
-- [ ] `argocd/install` references v3.6.4 and installs with server-side apply.
-- [ ] `argocd/applications/task-board.yaml` has the required source,
+- [x] `argocd/install` references v3.6.4 and installs with server-side apply.
+- [x] `argocd/applications/task-board.yaml` has the required source,
       destination, automated sync, `CreateNamespace=true`, retry, and history.
-- [ ] Argo CD v3.6.4 is non-HA in `argocd`; the CLI is checksum-pinned; access
+- [x] Argo CD v3.6.4 is non-HA in `argocd`; the CLI is checksum-pinned; access
       is port-forward only.
-- [ ] Adoption succeeds with eight tracked resources, PVC Bound at 1Gi, no
+- [x] Adoption succeeds with eight tracked resources, PVC Bound at 1Gi, no
       immutable error, and a passing CRUD smoke test.
-- [ ] All five FR-07 checks are observed, ending `Synced`/`Healthy` on `main`
+- [x] All five FR-07 checks are observed, ending `Synced`/`Healthy` on `main`
       with `sha-29d01e4…`.
-- [ ] The image-tag loop is documented with existing evidence and a clearly
+- [x] The image-tag loop is documented with existing evidence and a clearly
       separated pending post-merge check.
-- [ ] `docs/argocd-gitops.md`, `docs/m5-validation.md`, `docs/ci-cd.md`,
+- [x] `docs/argocd-gitops.md`, `docs/m5-validation.md`, `docs/ci-cd.md`,
       `docs/architecture.md`, `docs/implementation-plan.md`, `README.md`, and
       stale M4/dormant statements are updated.
-- [ ] `helm lint`, `helm template`, both server dry-runs, kustomize render,
-      `make ci-lint`, and `make scan-fs` pass.
-- [ ] No secrets, paid resources, ingress/TLS, or branch-protection changes.
+- [x] `helm lint`, `helm template`, the server-side Argo CD install dry-run and
+      the Application server dry-run, kustomize render, `make ci-lint`, and
+      `make scan-fs` pass.
+- [x] No secrets, paid resources, ingress/TLS, or branch-protection changes.
 - [ ] The branch is pushed, the owner has the PR link, and all eight required
       checks pass before merge.
+- [ ] After merge, the first post-merge publish bot commit auto-syncs and
+      triggers no rebuild.
 
 ## 13. Commit sequence
 

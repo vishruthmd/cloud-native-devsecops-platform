@@ -186,7 +186,9 @@ and `GITOPS_UPDATE_ENABLED=true`. Build and Publish run
 passed `Update GitOps values`; bot commit
 `5f59a7e82445df2336eb446d504fb6f334778493` changed only
 `helm/task-board/values.yaml`, setting both tags to `sha-29d01e4…`, and
-triggered zero workflow runs. Argo CD remains the open M5 implementation step.
+triggered zero workflow runs. M5 then installed Argo CD v3.6.4, adopted the
+release, and validated sync, drift/self-heal, and Git rollback locally; see
+[m5-validation.md](m5-validation.md).
 
 At M4 time, the chart made `helm/task-board/values.yaml` exist, which activated
 the `update-gitops` candidate. Branch protection prevented the bot from pushing
@@ -325,5 +327,5 @@ skipped because `GITOPS_UPDATE_ENABLED` was unset; it was activated later in M5
 - [x] M4 docs and PR are merged.
 - [x] Helm CI job is added, validated, and active as the eighth required check.
 
-Next action: M5 Argo CD installation and reconciliation; the deploy-key GitOps
-push path is active.
+Next action: M6 Prometheus and Grafana monitoring; the M5 PR is pending, and the
+deploy-key GitOps push path is active.

@@ -14,8 +14,14 @@ validated. Update it whenever a milestone changes.
   [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
   passed `Update GitOps values`, and bot commit
   `5f59a7e82445df2336eb446d504fb6f334778493` set both image tags to
-  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`. M5 Argo CD remains next/in
-  progress. The repository is public at
+  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`. M5 is complete and locally
+  validated on 2026-12-09; the PR is pending. Argo CD v3.6.4 (non-HA) is
+  installed in namespace `argocd`; its `task-board` Application adopted the
+  existing Helm release, and the final state is `Synced`/`Healthy` on `main` at
+  `5f59a7e`, with Git sync, drift self-heal, and Git rollback passed locally.
+  Evidence: [m5-validation.md](m5-validation.md),
+  [argocd-gitops.md](argocd-gitops.md), and
+  [milestone-5-plan.md](milestone-5-plan.md). The repository is public at
   <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
 - M3 was merged as PR #1 at `3b6ba4b`. PR checks, the trusted `main` publish, the
   multi-arch GHCR manifests, anonymous pulls, and both public package pages are
@@ -39,8 +45,9 @@ validated. Update it whenever a milestone changes.
   1 GiB, CRUD smoke passed through port-forward, and data survived PostgreSQL
   pod deletion and pod/namespace cleanup. The M4 images also published from
   `main` with amd64/arm64 indexes and anonymous pulls verified.
-- Next: M5 Argo CD installation and reconciliation; the deploy-key GitOps push
-  path is active.
+- Next: M6 Prometheus and Grafana monitoring. The M5 PR merge and the first
+  post-merge publish-to-Argo sync are pending owner actions; the deploy-key
+  GitOps push path is active.
 
 ## 1. Repository state and assumptions
 
@@ -119,6 +126,10 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D33 | Host access uses `kubectl port-forward`; ingress/TLS and paid load balancers are deferred | Zero-cost local access on Linux and macOS; no cloud dependency |
 | D34 | `update-gitops` is gated by repository variable `GITOPS_UPDATE_ENABLED` because `main` is branch-protected; the implemented M5 path is a write deploy key in the ruleset bypass (**Deploy keys**, mode **Always**), with checkout using `GITOPS_DEPLOY_KEY`; the variable is `true` and the push path is tested | Activates the chart-presence path without using an account-wide token or bypassing protection for human pushes |
 | D35 | CI has a `helm` job using Helm v3.22.2 with SHA-256 checksum verification; it is the eighth required check, added to branch protection after the M4 PR passed | Blocks chart lint/render regressions on every PR and `main` push |
+| D36 | Argo CD is pinned to v3.6.4, installed non-HA in namespace `argocd` with a server-side Kustomize apply, and tested on Kubernetes v1.37 | The official support matrix covers v1.37; non-HA fits single-node Minikube; server-side apply avoids the CRD size limit |
+| D37 | M5 adopted the existing `task-board` Helm release instead of running `helm uninstall`; the live resources already carry the matching `app.kubernetes.io/instance=task-board` tracking label, and the 1 GiB PVC was preserved | Avoids an outage and any risk to PostgreSQL data; Helm history stays as an audit record while Argo CD becomes the operational owner |
+| D38 | The Application tracks `main` with automated prune and self-heal; pre-merge demos use a temporary `m5/gitops-demo` branch and a live-only `targetRevision`/`selfHeal` patch | `main` is protected, and the live patch is never committed; the committed manifest stays on `main` |
+| D39 | Argo CD is reached through `kubectl port-forward` on host port 8081; the public repository is cloned anonymously over HTTPS with no Argo credential, and Argo CD does not manage its own installation | No public UI, ingress, or extra secret; 8081 avoids the frontend's 8080; no app-of-apps keeps bootstrap ownership explicit |
 
 ## 3. Milestones
 
@@ -376,16 +387,54 @@ helm uninstall task-board -n task-board
 
 Exit criteria met: app Ready in Minikube via Helm; FR-06. M4 is complete.
 
-### Milestone 5 — Argo CD GitOps ⏳
+### Milestone 5 — Argo CD GitOps ✅ complete locally (PR pending)
 
-- [ ] Install Argo CD in Minikube; document admin access safely (no public UI).
-- [ ] `argocd/applications`: Application pointing at `helm/task-board`.
-- [ ] Demonstrate sync, drift detection, reconciliation, and Git rollback.
-- [x] Document the active image-tag update flow and loop prevention; the
-      deploy-key push path is implemented and tested. Argo CD reconciliation
-      remains open.
+- [x] Install Argo CD in Minikube; document admin access safely (no public UI).
+- [x] `argocd/applications`: Application pointing at `helm/task-board`.
+- [x] Demonstrate sync, drift detection, reconciliation, and Git rollback.
+- [x] Document the active image-tag update flow and loop prevention.
 
-Exit criteria: Git change → Argo sync → expected cluster state; FR-07 met.
+Exit criteria met locally on 2026-12-09: a Git change produced the expected
+cluster state; FR-07.
+
+#### M5 local validation (2026-12-09)
+
+- Argo CD v3.6.4 is installed non-HA in namespace `argocd`; seven pods were
+  Running with 0 restarts, the server and CLI report v3.6.4, and Kubernetes
+  v1.37 compatibility is confirmed.
+- Application `argocd/task-board` adopted the existing Helm release and tracks
+  eight resources; PVC `data-task-board-postgresql-0` is Bound at 1 GiB. Helm
+  history revision 4 is retained, but Helm is no longer the operational owner.
+- Final state at 2026-12-09T18:41:27Z: `Synced`/`Healthy` at
+  `5f59a7e82445df2336eb446d504fb6f334778493`; backend and frontend are 1/1 on
+  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`.
+- Git sync demo: commit `d993379` was detected with
+  `argocd app get --refresh` and moved the Application through
+  `OutOfSync`/`Synced`, setting `LOG_LEVEL=debug`; revert `c48f53c` restored
+  `info`.
+- Drift/self-heal demo: scaling the frontend to 2 replicas self-healed to 1. A
+  temporary live `selfHeal=false` patch captured `OutOfSync`, then the policy
+  was restored.
+- Git rollback demo: revert `292d41a` moved both images to the M3 tags
+  (`sha-3b6ba4b…`) and the smoke test passed; restore `cc56b7e` returned both
+  images to the current `sha-29d01e4…` tags.
+- `update-gitops` is active: Build and Publish run
+  [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+  passed, and bot commit `5f59a7e` changed only `helm/task-board/values.yaml`,
+  setting both tags to `sha-29d01e4…`, with zero workflow runs for that commit.
+  Argo CD consumed that commit.
+- Local checks passed: `helm lint`/`helm template` (8 resources), actionlint,
+  Trivy filesystem scan (0 findings), the Argo Application server dry-run, and
+  the final CRUD smoke.
+- Full evidence: [m5-validation.md](m5-validation.md). Operations guide:
+  [argocd-gitops.md](argocd-gitops.md). Plan:
+  [milestone-5-plan.md](milestone-5-plan.md).
+
+Pending owner actions:
+
+- [ ] Merge the M5 PR after all eight required checks pass.
+- [ ] Confirm the first post-merge bot commit auto-syncs in Argo CD with no
+      rebuild, and record it as post-merge evidence.
 
 ### Milestone 6 — Prometheus and Grafana ⏳
 
@@ -425,19 +474,21 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Minikube deploy | `helm upgrade --install task-board helm/task-board -n task-board --create-namespace --wait`; `kubectl get pods,pvc -n task-board` | every chart/image change, M4+ |
 | Cluster smoke | `scripts/smoke-api.sh` through `kubectl port-forward` | every helm deploy, M4+ |
 | PVC persistence | delete `task-board-postgresql-0`, wait Ready, fetch the task; `helm uninstall` retains the PVC | M4+ |
-| GitOps | Argo sync/drift/rollback scenario | M5+ |
+| GitOps | `argocd app get task-board`; Git demo commit/revert, scale drift, self-heal, Git rollback; `./scripts/smoke-api.sh` | verified 2026-12-09: `Synced`/`Healthy`, all demos and the final smoke passed |
 | Monitoring | Prometheus targets UP; Grafana panels populated | M6+ |
 
 ## 5. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Minikube memory pressure (2 CPU/4 GiB profile on a 15 GiB host) | run only the app in M4; defer monitoring to M6; rebuild images sequentially |
+| Minikube memory pressure (2 CPU/4 GiB profile on a 15 GiB host) | run only the app and Argo CD; measure Argo CD usage before choosing the M6 monitoring packaging; rebuild images sequentially |
 | Minikube/Helm install requires sudo or new packages | explicit approval before host changes; document manual steps |
 | PVC/hostPath permissions | StatefulSet uses fsGroup 999; non-root writes validated on the PVC; document cleanup and reinstall |
 | Migration ordering | init containers wait for `pg_isready`, then run `alembic upgrade head` before the API starts; one backend replica in M4 |
 | GHCR pull failures | public images/packages for demo; document pull secrets |
-| GitOps publish loop | deployment-only commits excluded from build triggers |
+| GitOps publish loop | deployment-only commits excluded from build triggers; the bot commit triggered zero workflow runs |
+| Fast self-heal masks `OutOfSync` | automated reconciliation can finish before a status query lands; a temporary live `selfHeal=false` patch captured `OutOfSync`, then was restored; record commands and timestamps rather than an uncaptured transition |
+| Protected `main` blocks pre-merge Git demos | use a temporary `m5/gitops-demo` branch and patch only the live Application `targetRevision`; the committed manifest stays on `main`; restore and verify `main` afterwards |
 | Local LoadBalancer absent | `kubectl port-forward` for M4; ingress deferred |
 | Tool drift | pin versions; validate against official docs before M5/M6 |
 | Scanner findings | severity policy + documented exceptions, no silent ignores |
@@ -445,7 +496,7 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | arm64 runner availability | use native `ubuntu-24.04-arm`; keep a documented amd64 fallback; per-platform caches and timeouts |
 | GHCR package visibility not inherited | verify package settings after the first publish; set both packages public manually if needed |
 | Branch-protection GitOps push | Active M5 path: `GITOPS_DEPLOY_KEY` is a repository-scoped write deploy key, and **Deploy keys** is on the `main` ruleset bypass with mode **Always**; the old classic rule was removed. Residual risk: any write deploy key can bypass the ruleset, so keep the deploy-key list small and rotate on exposure |
-| Helm/Argo CD compatibility | chart uses stable `apiVersion: v2` and no Helm-4-only features; validate Argo CD rendering in M5 |
+| Helm/Argo CD compatibility | verified 2026-12-09: Argo CD v3.6.4 on Kubernetes v1.37 rendered and adopted the chart with eight resources and no diff or immutable-field errors; re-validate before chart or Argo CD upgrades |
 | Workflow pin drift | re-check action/tool tags and SHAs before workflow changes; `actionlint`; Dependabot deferred to M7 |
 
 ## 6. Decisions requiring owner approval
@@ -460,14 +511,20 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 3. **Minikube driver and cluster resource profile.** The Docker driver with
    2 CPUs, 4 GiB memory, a 20 GB disk, and the `standard` StorageClass was used
    for M4 local validation; no further M4 approval is needed.
-4. **GitOps bot-push strategy (M5 deploy-key path complete).** The write deploy
-   key is a repository deploy key, **Deploy keys** is selected in the `main`
-   ruleset bypass with mode **Always**, the private key is stored as
-   `GITOPS_DEPLOY_KEY`, and the old classic branch-protection rule is removed.
-   The workflow checkout uses that key, and `GITOPS_UPDATE_ENABLED=true`. Run
-   48364284636 and bot commit `5f59a7e` validated the path; the job is active.
+4. **GitOps bot-push strategy (complete).** The write deploy key is a repository
+   deploy key, **Deploy keys** is selected in the `main` ruleset bypass with
+   mode **Always**, the private key is stored as `GITOPS_DEPLOY_KEY`, and the
+   old classic branch-protection rule is removed. The workflow checkout uses
+   that key, and `GITOPS_UPDATE_ENABLED=true`. Run 48364284636 and bot commit
+   `5f59a7e` validated the path; the job is active.
 5. **`helm` required check (complete).** The CI job exists and was added to
    branch protection after the M4 PR passed; `helm` is the eighth required
    check.
-6. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
+6. **M5 PR merge and post-merge verification (pending).** Open and merge
+   `m5/argocd-gitops` after the eight required checks pass. After the merge,
+   confirm the first `build-publish` bot commit changes only
+   `helm/task-board/values.yaml`, triggers no rebuild, and auto-syncs in Argo CD
+   with the live image tags matching that commit. Until then, M5 evidence is
+   pre-merge and local only.
+7. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
    Grafana charts (choose in M6 based on measured RAM).
