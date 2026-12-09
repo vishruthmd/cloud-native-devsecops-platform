@@ -5,6 +5,7 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import __version__
@@ -57,6 +58,11 @@ def create_app() -> FastAPI:
             docs="/api/docs",
             openapi="/api/openapi.json",
         )
+
+    Instrumentator(
+        excluded_handlers=["/metrics", "/api/health/live", "/api/health/ready"],
+        should_instrument_requests_inprogress=True,
+    ).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
     return app
 
