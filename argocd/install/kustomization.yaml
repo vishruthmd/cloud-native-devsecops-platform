@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: argocd
+
+resources:
+  - namespace.yaml
+  # Pinned intentionally: review this version against the Argo CD/Kubernetes
+  # support matrix before changing it. Do not replace with a moving `stable` ref.
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
