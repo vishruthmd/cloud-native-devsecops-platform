@@ -184,6 +184,31 @@ jobs:
           format: table
           version: v0.77.0
 
+  helm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Helm
+        run: |
+          set -euo pipefail
+          version=3.22.2
+          url="https://get.helm.sh/helm-v${version}-linux-amd64.tar.gz"
+          curl -fsSL "$url" -o /tmp/helm.tgz
+          curl -fsSL "${url}.sha256sum" -o /tmp/helm.sha256sum
+          echo "$(awk '{print $1}' /tmp/helm.sha256sum)  /tmp/helm.tgz" | sha256sum -c -
+          tar -xzf /tmp/helm.tgz -C /tmp linux-amd64/helm
+          sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
+          helm version --short
+
+      - name: Lint chart
+        run: helm lint helm/task-board
+
+      - name: Render chart
+        run: helm template task-board helm/task-board --namespace task-board > /dev/null
+
   compose-config:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
