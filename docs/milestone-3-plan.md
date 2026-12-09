@@ -101,7 +101,8 @@ Out of scope for M3:
   so local validation must run `nvm use 24` first.
 - Compose: frontend/backend/migrate/PostgreSQL with health checks; the shared
   `scripts/smoke-api.sh` validates full CRUD.
-- No `.github/` directory exists yet. Local tooling is mixed: `actionlint`
+- At planning time no `.github/` directory existed; this milestone adds the
+  workflows. Local tooling is mixed: `actionlint`
   1.7.12 is available at `/tmp/opencode/bin/actionlint`; Python 3 with PyYAML
   6.0.1 is available for YAML parsing; `gh`, `trivy`, and `yq` are not
   installed. Trivy runs through Docker (`aquasec/trivy:0.77.0`), and `yq`
@@ -527,13 +528,17 @@ Document in `docs/ci-cd.md` and apply in GitHub settings:
 | `docs/implementation-plan.md` | update | M3 status, decisions D21+, validation record |
 | `docs/setup-linux.md` | update | Note that CI is GitHub-hosted; local CI/scan validation commands |
 | `docs/setup-macos.md` | update | Same; multi-arch image note |
+| `application/backend/Dockerfile` | update | Apply Debian security updates in the runtime stage; re-scan |
+| `application/frontend/Dockerfile` | update | Apply Alpine security updates in the runtime stage; re-scan |
 | `Makefile` | update | `ci-lint` and `scan-fs` local parity targets |
 | `.trivyignore` | add only if justified | Scoped, commented exceptions |
 | `.github/dependabot.yml` | defer to M7 | Keep pinned actions/base images current |
 
-No application source, Dockerfile, or Compose behavior changes are planned. If
-a scan finding requires one, it will be a small, reviewed change with validation
-evidence.
+Application source and Compose behavior are unchanged. The backend and frontend
+Dockerfiles receive one small hardening change: distro security updates are
+applied in the runtime stage so the image scans do not fail on fixable base
+image CVEs. Trivy re-scans every built image; no finding is suppressed by the
+change.
 
 ## 10. Action and tool pinning
 
@@ -837,7 +842,9 @@ artifact is validated once before the next layer depends on it:
 5. Add `.github/workflows/build-publish.yaml`.
 6. Add `docs/ci-cd.md`.
 7. Add `ci-lint` and `scan-fs` Makefile targets.
-8. Run local validation and fix findings in small commits.
+8. Run local validation. Apply distro security updates in the runtime
+   Dockerfiles if image scans find fixable HIGH/CRITICAL CVEs; rebuild and
+   re-scan.
 9. Update README, architecture, setup guides, and implementation plan with
    validated M3 status/evidence.
 10. Push the branch, open a PR, and record remote validation evidence (owner may
