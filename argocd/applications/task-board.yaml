@@ -1,0 +1,34 @@
+# Bootstrap Application for the Task Board. It tracks `main` and is applied once
+# by a human, after which Argo CD owns reconciliation. It deliberately has no
+# cascading finalizer, so deleting this record keeps the workloads and PVC.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: task-board
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: task-board
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/vishruthmd/cloud-native-devsecops-platform.git
+    targetRevision: main
+    path: helm/task-board
+    helm:
+      releaseName: task-board
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: task-board
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  revisionHistoryLimit: 10
