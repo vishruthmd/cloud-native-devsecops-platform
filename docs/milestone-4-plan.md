@@ -57,11 +57,12 @@ Out of scope for M4:
 - Minikube profile `minikube` uses the Docker driver and containerd 2.3.4,
   with 2 CPUs, 4096 MiB memory, and a 20 GB disk. The node is Ready and the
   default StorageClass is `standard` (minikube-hostpath).
-- The chart defaults to the last published M3 image SHA. The M4 merge images
-  are published, but GitOps updates the tags only when the M5 push path is
-  enabled.
-- Branch protection blocks the existing `update-gitops` bot push. M4 therefore
-  gates that job behind a repository variable and completes without it.
+- At M4 time the chart defaulted to the last published M3 image SHA. The M4
+  merge images were published, but GitOps tag updates waited for the M5 push
+  path, which is now active (section 5).
+- At M4 time branch protection blocked the existing `update-gitops` bot push.
+  M4 therefore gated that job behind a repository variable and completed
+  without it.
 
 ## 3. Target topology
 
@@ -176,9 +177,20 @@ on Linux and macOS.
 
 ## 5. GitOps and branch protection
 
-The chart makes `helm/task-board/values.yaml` exist, which activates the
-`update-gitops` candidate. Branch protection prevents the bot from pushing to
-`main`. The job is therefore gated by:
+Post-M4 status (2026-12-09): this section records the M4-time plan. The
+deploy-key path was selected and activated in M5. `GITOPS_DEPLOY_KEY` is a
+repository-scoped write deploy key, **Deploy keys** is on the `main` ruleset
+bypass with mode **Always**, the old classic branch-protection rule was removed,
+and `GITOPS_UPDATE_ENABLED=true`. Build and Publish run
+[48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+passed `Update GitOps values`; bot commit
+`5f59a7e82445df2336eb446d504fb6f334778493` changed only
+`helm/task-board/values.yaml`, setting both tags to `sha-29d01e4…`, and
+triggered zero workflow runs. Argo CD remains the open M5 implementation step.
+
+At M4 time, the chart made `helm/task-board/values.yaml` exist, which activated
+the `update-gitops` candidate. Branch protection prevented the bot from pushing
+to `main`. The job was therefore gated by:
 
 ```yaml
 if: needs.preflight.outputs.chart_exists == 'true' &&
@@ -186,14 +198,17 @@ if: needs.preflight.outputs.chart_exists == 'true' &&
     vars.GITOPS_UPDATE_ENABLED == 'true'
 ```
 
-`GITOPS_UPDATE_ENABLED` remains unset in M4. The owner chooses one M5 strategy:
+At M4 time `GITOPS_UPDATE_ENABLED` remained unset, and the owner planned to
+choose one M5 strategy:
 
 1. Add `github-actions[bot]` as a ruleset bypass actor.
 2. Have the bot open a PR (requires a token that can trigger PR workflows).
 3. Use a fine-grained `GITOPS_TOKEN` with contents/PR permissions.
 
-After the bypass is configured, set the repository variable to `true`. The
-job then updates the two image tags and commits with `[skip ci]`.
+The plan was to set the repository variable to `true` after the bypass was
+configured. M5 chose the write deploy key instead and completed that step (see
+the post-M4 status note above); the job updates the two image tags and commits
+with `[skip ci]`.
 
 ## 6. Work breakdown and commit map
 
@@ -248,8 +263,9 @@ Remote validation (2026-12-09): PR #3 merged at `b46175fa4493ffb0f56ea9460216051
 The `main` CI, Security Scan, and Build and Publish runs passed, including the
 new required `helm` check. Both components published
 `sha-b46175fa4493ffb0f56ea9460216051fc65e758c` with `linux/amd64` and
-`linux/arm64`, anonymous pulls succeeded, and `update-gitops` was skipped because
-`GITOPS_UPDATE_ENABLED` is unset.
+`linux/arm64`, and anonymous pulls succeeded. At M4 time `update-gitops` was
+skipped because `GITOPS_UPDATE_ENABLED` was unset; it was activated later in M5
+(run 48364284636, bot commit `5f59a7e`).
 
 ## 8. Risks and mitigations
 
@@ -261,7 +277,7 @@ new required `helm` check. Both components published
 | Migration ordering | Init containers wait for PostgreSQL, then migrate before the API starts |
 | Read-only root filesystem | Writable emptyDirs/PVC for `/tmp`, nginx config/cache/log, PostgreSQL runtime paths |
 | Backend scale-out runs migrations per pod | M4 keeps one replica; revisit a dedicated Job when scaling |
-| Branch protection blocks bot push | `GITOPS_UPDATE_ENABLED` stays dormant until an M5 bypass is configured |
+| Branch protection blocks bot push (M4-time risk) | At M4 time `GITOPS_UPDATE_ENABLED` was unset and the job was dormant. M5 activated the `GITOPS_DEPLOY_KEY` deploy-key bypass (**Deploy keys**, mode **Always**) and removed the classic rule; the push path is tested |
 | Helm 3 vs Argo CD Helm support | Chart uses stable `apiVersion: v2`; validate Argo CD rendering in M5 |
 | Host access only via port-forward | Documented command; ingress is optional later |
 
@@ -284,9 +300,13 @@ new required `helm` check. Both components published
 
 ## 10. Owner actions and attention
 
-1. After M4, decide the GitOps bot-push strategy and set
-   `GITOPS_UPDATE_ENABLED=true` in M5. Until then the `update-gitops` job stays
-   dormant and the chart keeps the M3 image SHA.
+1. **GitOps bot-push strategy (complete in M5).** The deploy-key path was
+   selected and activated: `GITOPS_DEPLOY_KEY` is a repository-scoped write
+   deploy key, **Deploy keys** is on the `main` ruleset bypass with mode
+   **Always**, the old classic rule was removed, and
+   `GITOPS_UPDATE_ENABLED=true`. Bot commit `5f59a7e` updated the chart tags to
+   `sha-29d01e4…`. Remaining M5 work is Argo CD installation and
+   reconciliation.
 2. Keep the Minikube profile resource limits in mind; monitoring is deferred
    to M6.
 
@@ -299,8 +319,11 @@ new required `helm` check. Both components published
 - [x] Probes, resources, ConfigMaps, Secret references, and non-root/read-only settings are present.
 - [x] Port-forward access is documented.
 - [x] Cleanup and clean reinstall are validated.
-- [x] GitOps job is safely dormant under branch protection.
+- [x] At M4 time the GitOps job was safely dormant under branch protection. It
+      was activated in M5 with the deploy-key bypass (run 48364284636, bot
+      commit `5f59a7e`).
 - [x] M4 docs and PR are merged.
 - [x] Helm CI job is added, validated, and active as the eighth required check.
 
-Next action: M5 Argo CD and the GitOps bot-push decision.
+Next action: M5 Argo CD installation and reconciliation; the deploy-key GitOps
+push path is active.

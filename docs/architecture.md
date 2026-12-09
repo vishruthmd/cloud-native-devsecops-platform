@@ -22,8 +22,9 @@ PR ──▶ CI validation ──▶ merge to main ──▶ build + scan ──
                                                          Prometheus / Grafana
 ```
 
-Argo CD reconciles the Helm chart from Git, and Minikube pulls the referenced
-immutable image from GHCR.
+In the M5 target state, Argo CD reconciles the Helm chart from Git, and Minikube
+pulls the referenced immutable image from GHCR. Argo CD is not installed yet at
+this commit; installing and configuring it is the M5 implementation step.
 
 ## 2. Application components
 
@@ -203,17 +204,23 @@ local Minikube deployment; Argo CD reconciliation is M5.
 4. Only the `publish` and `merge` jobs receive `packages: write`; PR workflows
    never log in to GHCR and never push. `update-gitops` is the only job with
    `contents: write`.
-5. The chart now exists, so the GitOps values update job is gated by the
-   repository variable `GITOPS_UPDATE_ENABLED`. It stays dormant because `main`
-   is branch-protected; M5 must configure a ruleset bypass, bot PR, or token
-   strategy before enabling it. When active, it rewrites `.backend.image.tag`
-   and `.frontend.image.tag` and commits as `github-actions[bot]`.
+5. The chart exists, and the GitOps values update is active in M5:
+   `update-gitops` is gated by `GITOPS_UPDATE_ENABLED=true` and pushes with the
+   `GITOPS_DEPLOY_KEY` write deploy key; **Deploy keys** is on the `main`
+   ruleset bypass list with mode **Always**. It rewrites
+   `.backend.image.tag` and `.frontend.image.tag` and commits as
+   `github-actions[bot]`. Build and Publish run
+   [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+   exercised the path; bot commit `5f59a7e` changed only the values file and set
+   both tags to `sha-29d01e4…`.
 6. Loop prevention: `build-publish.yaml` ignores `helm/**`, `argocd/**`,
-   `docs/**`, and Markdown-only pushes; the bot commit ends in `[skip ci]`; and
-   pushes made with `GITHUB_TOKEN` do not start new workflow runs.
-7. Argo CD reconciles the Helm chart from Git. Reconciliation is M5; the M4
-   chart is ready for it. `kubectl` edits are drift and are reverted (or
-   demonstrated and reconciled).
+   `docs/**`, and Markdown-only pushes; the bot commit ends in `[skip ci]`. A
+   deploy-key push is an external SSH push and can trigger workflows, so both
+   guards are required, not optional.
+7. Argo CD reconciles the Helm chart from Git; installing and configuring it is
+   the M5 implementation step, and it is not running yet at this commit. The M4
+   chart and the active values update are ready for it. `kubectl` edits are
+   drift and are reverted (or demonstrated and reconciled).
 8. Deployment uses the immutable full-SHA tag; `latest` is never produced.
 9. Rollback = revert the Git commit or set the values to a previously published
    immutable tag.

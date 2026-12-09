@@ -79,7 +79,7 @@ single migration owner per rollout.
 | Runtime users | `id` inside the running containers | Backend UID 10001, frontend UID 101, PostgreSQL UID 999. |
 | Runtime filesystem | Container security contexts and `/tmp` write check | All three containers had read-only root filesystems; `/tmp` was writable. |
 | Ingress | Cluster resource inspection and host access path | No ingress was used; port-forward is the supported host access. |
-| GitOps gate | `vars.GITOPS_UPDATE_ENABLED` in the `update-gitops` condition | Job is dormant behind the unset variable; branch protection is active. |
+| GitOps gate | `vars.GITOPS_UPDATE_ENABLED` in the `update-gitops` condition | At M4 time the variable was unset and the job was skipped. Activated in M5: Build and Publish run [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636) passed `Update GitOps values`, and bot commit `5f59a7e` updated both tags to `sha-29d01e4…`. |
 
 ## 4. Persistence test
 
@@ -137,7 +137,7 @@ it was merged into `main` at
 |---|---|
 | [CI 48350274249](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274249) | Success. `backend`, `backend-postgres`, `frontend`, `compose-config`, and `helm` passed; `docker-build-scan` was skipped on `main` as designed. |
 | [Security Scan 48350276339](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350276339) | Success. `trivy-fs` passed. |
-| [Build and Publish 48350274134](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134) | Success. `Preflight`, all four publish jobs (backend/frontend × amd64/arm64), and both manifest merges passed; `Update GitOps values` was skipped because `GITOPS_UPDATE_ENABLED` is unset. |
+| [Build and Publish 48350274134](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134) | Success. `Preflight`, all four publish jobs (backend/frontend × amd64/arm64), and both manifest merges passed; at M4 time `Update GitOps values` was skipped because `GITOPS_UPDATE_ENABLED` was unset. |
 
 Branch protection now requires eight checks, including `helm`: `backend`,
 `backend-postgres`, `frontend`, `docker-build-scan (backend)`,
@@ -161,9 +161,14 @@ Both final indexes contain `linux/amd64` and `linux/arm64`:
 Anonymous `docker buildx imagetools inspect` succeeded for both indexes, so the
 M4 images are pullable without registry credentials.
 
-The chart defaults still reference the M3 image SHA (`sha-3b6ba4b…`). The M4
-merge images are published, and `update-gitops` will move the values only after
-the M5 GitOps push path is selected and `GITOPS_UPDATE_ENABLED` is set.
+Immediately after M4, the chart defaults still referenced the M3 image SHA
+(`sha-3b6ba4b…`). The job was activated later in M5: Build and Publish run
+[48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+passed `Update GitOps values`, and bot commit
+`5f59a7e82445df2336eb446d504fb6f334778493` changed only
+`helm/task-board/values.yaml`, setting `.backend.image.tag` and
+`.frontend.image.tag` to `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`. The bot
+commit triggered zero workflow runs.
 
 ## 6. Cleanup evidence
 
@@ -184,8 +189,13 @@ Observed:
 
 ## 7. Remaining follow-ups
 
-- **M5: owner decides the GitOps bot-push path.** Choose a ruleset bypass, a bot
-  pull request, or a fine-grained token strategy, document the decision in
-  [ci-cd.md](ci-cd.md), and set `GITOPS_UPDATE_ENABLED=true` only after the path
-  is tested. Until then the `update-gitops` job remains dormant, and the chart
-  keeps the M3 image SHA.
+- **M5: GitOps deploy-key path (complete).** The deploy-key strategy was
+  selected and activated: `GITOPS_DEPLOY_KEY` is a repository-scoped write
+  deploy key, **Deploy keys** is on the `main` ruleset bypass with mode
+  **Always**, the old classic branch-protection rule was removed, and
+  `GITOPS_UPDATE_ENABLED=true`.
+  Run 48364284636 and bot commit `5f59a7e` validated the path, and the chart
+  values now reference `sha-29d01e4…`.
+- **M5: Argo CD reconciliation (remaining).** Install and configure Argo CD,
+  add the Application pointing at `helm/task-board`, and demonstrate sync,
+  drift, and rollback. Argo CD is not installed yet.

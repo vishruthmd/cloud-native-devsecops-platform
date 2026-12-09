@@ -123,8 +123,10 @@ frontend:
     tag: sha-<full SHA>
 ```
 
-The default tags point at the M3 images (`sha-3b6ba4b…`). CI updates these keys
-when the GitOps update job is enabled in M5. Never use `latest`.
+The chart initially defaulted to the M3 images (`sha-3b6ba4b…`). The active
+`update-gitops` job now updates both keys on a trusted `main` publish: bot
+commit `5f59a7e` set them to `sha-29d01e4…`. Adding Argo CD reconciliation is
+the M5 step; it is not installed yet. Never use `latest`.
 
 Useful overrides:
 
@@ -215,7 +217,7 @@ minikube delete
 | Port-forward connection refused | Service not Ready or forwarder exited | Check `kubectl get svc,pods -n task-board`; rerun the port-forward and watch its output |
 | Container root filesystem errors | Missing writable emptyDir for a runtime path | Keep the chart's `/tmp`, Nginx, and PostgreSQL writable mounts; do not remove them while `readOnlyRootFilesystem` is true |
 | Minikube OOM or host pressure | 4 GiB cluster profile on a busy host | Stop other workloads; keep monitoring disabled until M6; use `minikube stop` when finished |
-| `update-gitops` skipped | `GITOPS_UPDATE_ENABLED` is unset or `false` | Expected in M4 under branch protection; configure the M5 push strategy before enabling it |
+| `update-gitops` skipped | `GITOPS_UPDATE_ENABLED` is not `true`, the deploy key or `main` ruleset bypass is missing, or the chart/`main`-ref guard failed | Confirm the variable is `true`, `GITOPS_DEPLOY_KEY` matches the write deploy key, **Deploy keys** remains on the `main` ruleset bypass with mode **Always**, and the job ran on `main` with the values file present. The M3/M4 skips were historical, before activation in M5 (run 48364284636) |
 
 ## 10. Security and GitOps notes
 
@@ -224,10 +226,15 @@ minikube delete
   capabilities, and `RuntimeDefault` seccomp.
 - The chart-managed Secret contains demo credentials only.
 - No ingress, TLS, or image-pull secret is part of M4.
-- `update-gitops` is implemented but dormant behind repository variable
-  `GITOPS_UPDATE_ENABLED` because `main` is branch-protected. M5 will choose a
-  ruleset bypass, bot PR, or fine-grained token strategy before enabling it.
-- M5 adds Argo CD reconciliation; M6 adds Prometheus and Grafana.
+- `update-gitops` is active: repository variable `GITOPS_UPDATE_ENABLED` is
+  `true`, and the job pushes with the `GITOPS_DEPLOY_KEY` repository-scoped
+  write deploy key; **Deploy keys** is on the `main` ruleset bypass list with
+  mode **Always**. Build and Publish run
+  [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+  passed `Update GitOps values` and pushed bot commit `5f59a7e`, which changed
+  only `helm/task-board/values.yaml`.
+- M5 adds Argo CD reconciliation (not installed yet); M6 adds Prometheus and
+  Grafana.
 
 See the [M4 validation record](m4-validation.md) for the exact local evidence
 and the [M4 execution plan](milestone-4-plan.md) for the design decisions.

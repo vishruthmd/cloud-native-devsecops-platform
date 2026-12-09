@@ -189,9 +189,9 @@ jobs:
     needs:
       - preflight
       - merge
-    # vars.GITOPS_UPDATE_ENABLED stays unset until the owner configures the
-    # write deploy key and adds it to the branch ruleset bypass list. The job is
-    # intentionally dormant until then.
+    # The checkout authenticates with the GITOPS_DEPLOY_KEY write deploy key;
+    # Deploy keys is on the main ruleset bypass list with mode Always. The job
+    # runs when the repository variable GITOPS_UPDATE_ENABLED is true.
     if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main' && vars.GITOPS_UPDATE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

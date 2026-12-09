@@ -2,10 +2,11 @@
 
 The delivery pipeline validates every pull request, scans the repository, and
 publishes immutable multi-architecture images to GHCR only from `main`. It runs
-on GitHub-hosted runners and uses the built-in `GITHUB_TOKEN`; no repository
-secrets are required. Third-party actions are pinned to full commit SHAs,
-permissions are granted per job, and an image is never pushed before its Trivy
-scan passes.
+on GitHub-hosted runners. Pull-request workflows use only the built-in
+`GITHUB_TOKEN`; the trusted `main` publish also uses the Actions secret
+`GITOPS_DEPLOY_KEY` to push the GitOps values commit. Third-party actions are
+pinned to full commit SHAs, permissions are granted per job, and an image is
+never pushed before its Trivy scan passes.
 
 Workflows live in `.github/workflows/`:
 
@@ -38,7 +39,7 @@ push to main
         ├─ preflight            detect helm/task-board/values.yaml
         ├─ publish              backend/frontend × amd64/arm64, scan, push
         ├─ merge                multi-arch manifest per component
-        └─ update-gitops        skipped unless GITOPS_UPDATE_ENABLED=true
+        └─ update-gitops        values commit when GITOPS_UPDATE_ENABLED=true
 ```
 
 ## 1. Triggers
@@ -96,10 +97,11 @@ Pull requests cannot publish images because of four independent boundaries:
 3. **Reference guard.** Every job in `build-publish.yaml` requires
    `github.ref == 'refs/heads/main'`. A manual dispatch from a feature branch
    skips every publish job.
-4. **No secrets.** The pipeline stores no registry or cloud credentials. The only
-   credential is the per-job `GITHUB_TOKEN`; PR workflows request no
-   `packages: write`, and fork PR tokens are read-only regardless of the
-   requested permissions.
+4. **No PR secrets.** PR workflows receive no registry, cloud, or GitOps
+   credentials; they request no `packages: write`, and fork PR tokens are
+   read-only regardless of the requested permissions. The only additional
+   credential is `GITOPS_DEPLOY_KEY`, used by the `main`-only `update-gitops`
+   job.
 
 The filesystem scan's `security-events: write` lets it upload SARIF to the
 Security tab. It cannot publish packages, change repository contents, or read
@@ -159,8 +161,8 @@ Both architectures are built natively. QEMU emulation is not used.
 | `frontend` | `ubuntu-24.04` | `ubuntu-24.04-arm` |
 
 1. **`preflight`** checks for `helm/task-board/values.yaml` and sets the
-   `chart_exists` output. The chart exists in M4, but the GitOps job stays
-   dormant while `GITOPS_UPDATE_ENABLED` is unset.
+   `chart_exists` output. The chart exists, and the GitOps job is active now
+   that `GITOPS_UPDATE_ENABLED` is `true`.
 2. **`publish`** runs as a matrix of two components by two architectures. Each
    job checks out the repository, sets up Buildx, logs in to GHCR, and builds
    only its native platform (`linux/amd64` or `linux/arm64`) with `push: false`
@@ -188,8 +190,10 @@ Both architectures are built natively. QEMU emulation is not used.
 7. **`update-gitops`** runs only after `merge` and `preflight`, only on `main`,
    only when the chart exists, and only when
    `vars.GITOPS_UPDATE_ENABLED == 'true'`. It rewrites the two image tags and
-   commits the change. In M4 the chart exists but the variable is intentionally
-   unset, so the job is skipped; the M4 main publish confirmed this.
+   commits the change. The job is active: Build and Publish run
+   [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+   passed `Update GitOps values`, and bot commit `5f59a7e` changed only
+   `helm/task-board/values.yaml`, setting both tags to `sha-29d01e4…`.
 
 A component's final `sha-<full SHA>` tag exists only after both of its platform
 scans pass and its merge job succeeds. `fail-fast: false` lets both components
@@ -282,8 +286,8 @@ so triage or fix it separately; do not silence the job to unblock a merge.
 - Allow the pinned GitHub-owned and verified third-party actions used by the
   workflows. Every action reference is a full commit SHA with a version comment;
   do not allow an unpinned `@vN` reference to replace one.
-- Leave **Allow GitHub Actions to create and approve pull requests** disabled
-  unless the M5 bot-PR option is selected.
+- Leave **Allow GitHub Actions to create and approve pull requests** disabled;
+  the active M5 deploy-key path does not use bot pull requests.
 - Public repositories get free standard GitHub-hosted runners, including
   `ubuntu-24.04-arm`, and free code scanning. This is why the pipeline can build
   and scan both architectures natively on every publish.
@@ -324,29 +328,33 @@ packages remain public.
 
 ### Secrets
 
-M3 and M4 require **no repository secrets**. `GITHUB_TOKEN` is issued per job
+M3 and M4 required **no repository secrets**. `GITHUB_TOKEN` is issued per job
 and is sufficient for checkout, code-scanning upload, and GHCR publishing.
 
-The optional M5 GitOps push uses one secret, `GITOPS_DEPLOY_KEY`, containing the
-private half of a repository-scoped write deploy key. Do not add Docker Hub,
-GHCR, cloud, or account-wide credentials. A fine-grained `GITOPS_TOKEN` is an
-alternative only if the deploy-key path is not used.
+M5 adds one secret, `GITOPS_DEPLOY_KEY`, containing the private half of a
+repository-scoped write deploy key. `update-gitops` uses it only to push the
+`helm/task-board/values.yaml` commit to `main`; it grants no registry, cloud, or
+account-wide access. Rotate it by generating a new key pair, replacing the
+repository deploy key, updating the secret, and deleting the old deploy key. The
+ruleset bypass applies to all write deploy keys, so keep the deploy-key list
+minimal. Do not add Docker Hub, GHCR, cloud, or account-wide credentials. A
+fine-grained `GITOPS_TOKEN` is not used with the deploy-key path.
 
 ## 8. GitOps update and loop prevention
 
-`update-gitops` is implemented, and M4 adds `helm/task-board/values.yaml`, but
-the job remains dormant. Its condition is:
+`update-gitops` is active. Its condition is:
 
 ```yaml
 if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main' && vars.GITOPS_UPDATE_ENABLED == 'true'
 ```
 
-The repository variable `GITOPS_UPDATE_ENABLED` is intentionally unset in M4.
-`main` is branch-protected (section 6), so the job's direct push as
-`github-actions[bot]` would be blocked. Enabling the job before configuring a
-permitted push path would produce a failing run rather than an updated tag.
+The repository variable `GITOPS_UPDATE_ENABLED` is `true`. `main` is
+branch-protected (section 6), so the job does not push with `GITHUB_TOKEN`; the
+checkout authenticates with the `GITOPS_DEPLOY_KEY` write deploy key, and
+**Deploy keys** is a bypass actor on the `main` ruleset with mode **Always**.
+The old classic branch-protection rule was removed so it cannot block the push.
 
-When active, it updates:
+It updates:
 
 ```text
 .backend.image.tag  = "sha-<full SHA>"
@@ -370,12 +378,12 @@ Four independent measures prevent a rebuild loop:
 4. **No-op diff guard:** a diff check exits before creating an empty commit when
    the values already match.
 
-In M5, the selected push mechanism is a **write deploy key** added to the
-ruleset bypass list. The built-in GitHub Actions app is not offered as a bypass
-actor on this personal repository, so the default `GITHUB_TOKEN` cannot push to
-protected `main`.
+The M5 push mechanism is a **write deploy key** added to the ruleset bypass
+list. The built-in GitHub Actions app is not offered as a bypass actor on this
+personal repository, so the default `GITHUB_TOKEN` cannot push to protected
+`main`.
 
-### Selected M5 path: write deploy key + ruleset bypass
+### Configured M5 path: write deploy key + ruleset bypass
 
 1. Generate a dedicated key pair:
 
@@ -399,6 +407,14 @@ protected `main`.
 8. Run **Build and Publish** on `main` and confirm `update-gitops` pushes the
    values commit.
 
+This path is now configured and tested. Build and Publish run
+[48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+passed `Update GitOps values`; bot commit
+`5f59a7e82445df2336eb446d504fb6f334778493` changed only
+`helm/task-board/values.yaml`, setting `.backend.image.tag` and
+`.frontend.image.tag` to `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`, and
+triggered zero workflow runs.
+
 The deploy-key bypass applies to write deploy keys, not a single named key.
 Keep the repository's deploy-key list small and rotate the key if it is exposed.
 
@@ -409,8 +425,9 @@ Alternatives if the deploy-key path is not used:
 | Bot pull request | Use a GitHub App or fine-grained token that triggers workflows; grant `contents: write` and `pull-requests: write`; open a PR and let checks run | Most auditable; adds a PR and a manual merge per release. A PR opened with `GITHUB_TOKEN` does not trigger workflows |
 | Fine-grained token | Store `GITOPS_TOKEN` with `contents: write` and add its owner as a repository-admin bypass actor, or use it to open a PR | Adds a long-lived account credential to protect and rotate |
 
-M4 does not exercise the push. The variable stays unset until the deploy key,
-secret, ruleset bypass, and workflow checkout change are all in place.
+M4 did not exercise the push: at M4 time the variable was unset, so the M4
+publish run skipped `update-gitops`. It was activated later in M5 after the
+deploy key, secret, ruleset bypass, and workflow checkout were all in place.
 
 ## 9. Manual dispatch behavior
 
@@ -431,10 +448,11 @@ gh workflow run build-publish.yaml --ref main
 - Dispatch `build-publish.yaml` from `main` to recover a publish after fixing a
   transient failure or to publish a commit that only changed ignored paths.
   Manual dispatch bypasses `paths-ignore`, but the main-ref guard still applies.
-- `update-gitops` remains skipped on a manual dispatch unless both
+- `update-gitops` runs on a `main` manual dispatch when
   `helm/task-board/values.yaml` exists and the repository variable
-  `GITOPS_UPDATE_ENABLED` is `true`. In M4 the chart exists but the variable is
-  unset, so the job stays skipped.
+  `GITOPS_UPDATE_ENABLED` is `true`. The variable is `true` in M5. Historical
+  M3/M4 runs skipped the job because the chart was absent or the variable was
+  still unset.
 - Prefer **Re-run failed jobs** for a transient failure. It preserves the
   original event and commit and reuses caches; a manual dispatch creates a new
   run.
@@ -535,7 +553,7 @@ rootless Docker, adjust the socket path in the Trivy `-v` mount.
 | `build-publish` does not run after a push to `main` | The push only touched `helm/**`, `argocd/**`, `docs/**`, or Markdown files | Expected. Use **Run workflow** on `main` if a publish is genuinely needed for that commit |
 | `helm lint` or `helm template` fails | Chart templates or values are invalid, or the local Helm major version differs from CI | Run `make helm-lint` and `make helm-template` with Helm v3.22.2; fix the reported template or values error. CI installs that pinned version after checksum verification |
 | `helm install --wait` times out | Images are not pullable, a probe never becomes Ready, the PVC is not schedulable, or the node lacks CPU/memory | Inspect `kubectl get pods,pvc -n task-board`, `kubectl describe pod`, and `kubectl logs`; confirm the GHCR image tags and public package access, then fix the probe, resource, or PVC issue. Migration init containers can consume the 10-minute timeout |
-| `update-gitops` is skipped although the chart exists | Repository variable `GITOPS_UPDATE_ENABLED` is unset or `false` | Expected in M4. The job is dormant by design under branch protection; do not set the variable until an M5 push mechanism is configured (section 8) |
+| `update-gitops` is skipped although the chart exists | Repository variable `GITOPS_UPDATE_ENABLED` is not `true`, the deploy key or ruleset bypass is missing, or the chart/`main`-ref guard failed | Confirm the variable is `true`, `GITOPS_DEPLOY_KEY` matches the write deploy key, **Deploy keys** is still on the `main` ruleset bypass with mode **Always**, and the job ran on `main` with the values file present (section 8) |
 | The Trivy image gate fails before the per-platform push | A fixable HIGH or CRITICAL finding in the base image or application dependency | Fix the image or dependency; if an exception is unavoidable, add a scoped, commented ignore with an owner and review date. Do not blanket-ignore |
 
 ## 12. Validation checklist
@@ -591,7 +609,8 @@ Validated on 2026-12-09 at commit `3b6ba4b`; full evidence is in
       each image succeeds.
 - [x] Both GHCR packages are public and anonymously pullable; the OCI labels
       record the source repository and full revision.
-- [x] No repository secrets were added and no credentials appear in the logs.
+- [x] No repository secrets were added for M3, and no credentials appear in the
+      logs. (M5 later added only `GITOPS_DEPLOY_KEY`.)
 - [x] `update-gitops` made no commit because the chart is absent.
 - [x] Record the run URLs, image digests, and platform lists in
       [m3-validation.md](m3-validation.md) and
@@ -617,7 +636,10 @@ PR #3 merged at `b46175f`; `helm` is now the eighth required check.
 - [x] `helm` was added to branch protection as the eighth required check.
 - [x] The M4 `main` publish passed:
       <https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48350274134>;
-      `update-gitops` was skipped because `GITOPS_UPDATE_ENABLED` is unset.
+      at M4 time `update-gitops` was skipped because `GITOPS_UPDATE_ENABLED` was
+      unset. It was activated later in M5: run
+      [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
+      passed `Update GitOps values` and pushed bot commit `5f59a7e`.
 - [x] Evidence is recorded in [m4-validation.md](m4-validation.md).
 
 Related: [Milestone 3 execution plan](milestone-3-plan.md),
