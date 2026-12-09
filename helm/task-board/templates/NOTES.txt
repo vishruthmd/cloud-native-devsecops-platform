@@ -1,0 +1,15 @@
+Task Board has been deployed to namespace {{ .Release.Namespace }}.
+
+1. Forward the frontend service to your machine:
+
+   kubectl port-forward svc/{{ include "task-board.frontend.fullname" . }} 8080:8080 -n {{ .Release.Namespace }}
+
+2. Open http://localhost:8080 in your browser.
+
+3. Check the workload status:
+
+   kubectl get pods -n {{ .Release.Namespace }}
+
+For more detail:
+
+   kubectl get all -n {{ .Release.Namespace }}

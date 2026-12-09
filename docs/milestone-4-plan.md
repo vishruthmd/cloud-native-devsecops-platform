@@ -1,0 +1,292 @@
+# Milestone 4 — Minikube and Helm Execution Plan
+
+Status: **approved — implementation and local validation complete; PR pending** (2026-12-09)
+
+Goal: package the Task Board as a Helm chart and deploy the same published
+images to a local Minikube cluster. The frontend must be reachable through a
+documented host path, the API must pass the shared CRUD smoke test, PostgreSQL
+data must survive pod restarts, and the manifests must use probes, resources,
+and non-root/read-only security settings.
+
+Exit criteria (PRD Milestone 4 / FR-06):
+
+- Minikube starts with the Docker driver from a documented, pinned toolchain.
+- `helm install` deploys frontend, backend, and PostgreSQL into `task-board`.
+- The frontend is reachable without a paid cloud or public ingress.
+- `scripts/smoke-api.sh` passes through the frontend service.
+- PostgreSQL uses a PVC and data survives a database pod restart.
+- Probes, resources, security contexts, and ConfigMap/Secret references are set.
+- The chart passes `helm lint` and `helm template`.
+- Setup, deployment, cleanup, and troubleshooting are documented.
+
+## 1. Scope and non-goals
+
+In scope:
+
+- `helm/task-board` chart and values contract.
+- Minikube Docker-driver cluster, pinned Kubernetes version, local host tools.
+- In-cluster PostgreSQL StatefulSet with a PVC.
+- Migration init containers that run before the backend starts.
+- Port-forward host access and cleanup instructions.
+- Local validation evidence and M4 documentation.
+
+Out of scope for M4:
+
+- Argo CD, GitOps reconciliation, and drift/rollback demos (M5).
+- Prometheus and Grafana (M6).
+- Ingress, TLS, cloud load balancers, and paid infrastructure.
+- Application feature changes.
+- Production-grade PostgreSQL HA, backups, or secret management.
+
+## 2. Current state and assumptions
+
+- Milestones 1–3 are complete and validated end-to-end; `main` includes the
+  branch-protection rule with seven required checks.
+- Published images are public in GHCR and anonymously pullable:
+  - `ghcr.io/vishruthmd/cloud-native-devsecops-platform/backend:sha-3b6ba4b…`
+  - `ghcr.io/vishruthmd/cloud-native-devsecops-platform/frontend:sha-3b6ba4b…`
+- Host: Linux Mint 22.3, Docker Engine 29.10.0, 15 GiB RAM, 20 CPUs.
+- Pinned local tooling: Minikube v1.39.0, Kubernetes v1.37.0, kubectl v1.37.4,
+  Helm v3.22.2.
+- Minikube profile `minikube` uses the Docker driver and containerd 2.3.4,
+  with 2 CPUs, 4096 MiB memory, and a 20 GB disk. The node is Ready and the
+  default StorageClass is `standard` (minikube-hostpath).
+- The chart defaults to the last published M3 image SHA. CI updates the tags
+  only when the GitOps job is enabled.
+- Branch protection blocks the existing `update-gitops` bot push. M4 therefore
+  gates that job behind a repository variable and completes without it.
+
+## 3. Target topology
+
+```text
+Browser :8080
+    │ kubectl port-forward
+    ▼
+frontend Service (ClusterIP :8080)
+    │
+    ▼
+frontend Deployment (Nginx, UID 101, read-only root FS)
+    │ /api
+    ▼
+backend Service (ClusterIP :8000)
+    │
+    ▼
+backend Deployment (Uvicorn, UID 10001)
+    ├─ init: wait-for-postgres (pg_isready)
+    ├─ init: alembic upgrade head
+    └─ app container
+    │
+    ▼
+PostgreSQL headless Service (:5432)
+    │
+    ▼
+postgresql StatefulSet (UID 999)
+    └─ PVC data-task-board-postgresql-0 (1Gi)
+```
+
+## 4. Chart design
+
+Chart path: `helm/task-board`; release `task-board`; namespace `task-board`.
+
+Templates:
+
+| File | Purpose |
+|---|---|
+| `Chart.yaml` | Chart metadata, version `0.1.0`, appVersion `0.1.0` |
+| `values.yaml` | Images, config, PostgreSQL, resources, probes, security contexts |
+| `templates/_helpers.tpl` | Names, labels, component labels, image helper |
+| `templates/configmap.yaml` | Non-secret app configuration |
+| `templates/secret.yaml` | Demo-only database credentials and `DATABASE_URL` |
+| `templates/postgres-service.yaml` | Headless PostgreSQL Service |
+| `templates/postgres-statefulset.yaml` | PostgreSQL StatefulSet and PVC template |
+| `templates/backend-deployment.yaml` | Backend Deployment, probes, migration init containers |
+| `templates/backend-service.yaml` | Backend ClusterIP Service |
+| `templates/frontend-deployment.yaml` | Frontend Deployment, probes, read-only Nginx mounts |
+| `templates/frontend-service.yaml` | Frontend ClusterIP Service |
+| `templates/NOTES.txt` | Port-forward and status commands |
+
+Image contract:
+
+```text
+backend.image.repository  backend.image.tag
+frontend.image.repository frontend.image.tag
+```
+
+The tags are immutable `sha-<full SHA>` values. `latest` is never used. The
+GitOps update contract remains `.backend.image.tag` and `.frontend.image.tag`.
+
+ConfigMap keys: `APP_ENV`, `LOG_LEVEL`, `CORS_ORIGINS`, `DB_CONNECT_TIMEOUT`,
+`BACKEND_UPSTREAM`.
+
+Secret keys: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`,
+`DATABASE_URL`. These are demo credentials committed for Minikube; Kubernetes
+Secrets are runtime configuration, not encryption.
+
+PostgreSQL:
+
+- One-replica StatefulSet, headless Service `task-board-postgresql:5432`.
+- PVC from `volumeClaimTemplates`, default 1 GiB, optional storage class.
+- `PGDATA=/var/lib/postgresql/data/pgdata`.
+- UID/GID/fsGroup 999; read-only root filesystem with writable `data`, `run`,
+  and `tmp` mounts; `pg_isready` readiness/liveness probes.
+
+Migrations:
+
+- Backend init containers, not a Helm hook Job.
+- `wait-for-postgres` waits on `pg_isready`, then `migrate` runs
+  `alembic upgrade head`.
+- One backend replica in M4 means one migration owner per rollout. A dedicated
+  Job can be revisited in M5 if scaling requires it.
+- A post-install hook Job was rejected because `helm install --wait` can wait
+  for backend readiness before post-install hooks, which would deadlock.
+
+Backend:
+
+- One replica; ClusterIP Service on 8000.
+- `livenessProbe` `/api/health/live`, `readinessProbe` `/api/health/ready`.
+- UID/GID 10001, read-only root FS, writable `/tmp` emptyDir, drop ALL caps,
+  `RuntimeDefault` seccomp.
+- ConfigMap `envFrom`; `DATABASE_URL` from the Secret.
+- Resources requests 100m/256Mi, limits 500m/512Mi.
+
+Frontend:
+
+- One replica; ClusterIP Service on 8080.
+- `livenessProbe` and `readinessProbe` `/healthz`.
+- UID/GID 101, read-only root FS, writable emptyDirs for `/tmp`,
+  `/etc/nginx/conf.d`, `/var/cache/nginx`, `/var/log/nginx`.
+- `BACKEND_UPSTREAM` from the ConfigMap.
+- Resources requests 50m/64Mi, limits 200m/128Mi.
+
+Host access:
+
+```bash
+kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board
+```
+
+Ingress is intentionally deferred. Port-forward is the supported M4 host path
+on Linux and macOS.
+
+## 5. GitOps and branch protection
+
+The chart makes `helm/task-board/values.yaml` exist, which activates the
+`update-gitops` candidate. Branch protection prevents the bot from pushing to
+`main`. The job is therefore gated by:
+
+```yaml
+if: needs.preflight.outputs.chart_exists == 'true' &&
+    github.ref == 'refs/heads/main' &&
+    vars.GITOPS_UPDATE_ENABLED == 'true'
+```
+
+`GITOPS_UPDATE_ENABLED` remains unset in M4. The owner chooses one M5 strategy:
+
+1. Add `github-actions[bot]` as a ruleset bypass actor.
+2. Have the bot open a PR (requires a token that can trigger PR workflows).
+3. Use a fine-grained `GITOPS_TOKEN` with contents/PR permissions.
+
+After the bypass is configured, set the repository variable to `true`. The
+job then updates the two image tags and commits with `[skip ci]`.
+
+## 6. Work breakdown and commit map
+
+| Step | Change | Status |
+|---|---|---|
+| M4.0 | M4 plan | committed |
+| M4.1 | Chart skeleton, values, helpers | committed |
+| M4.2 | ConfigMap and Secret | committed |
+| M4.3 | PostgreSQL StatefulSet and headless Service | committed |
+| M4.4 | Backend Deployment, Service, migration init containers | committed |
+| M4.5 | Frontend Deployment and Service | committed |
+| M4.6 | GitOps repository-variable guard | committed |
+| M4.7 | Makefile `helm-lint` / `helm-template` targets | committed |
+| M4.7b | CI `helm` job with Helm v3.22.2 lint/template validation | committed |
+| M4.8 | Local Minikube install/deploy/smoke/persistence validation | complete |
+| M4.9 | Deployment, setup, README, architecture, and validation docs | committed |
+| M4.10 | PR, branch-protection review, merge | pending owner |
+
+## 7. Local validation results
+
+Environment:
+
+- Minikube v1.39.0, Kubernetes v1.37.0, kubectl v1.37.4, Helm v3.22.2.
+- Docker driver, containerd 2.3.4, 2 CPUs, 4096 MiB, 20 GB disk.
+- Node Ready; StorageClass `standard`.
+
+Results:
+
+- `helm lint helm/task-board`: 1 chart linted, 0 failed (only informational
+  `icon is recommended`).
+- `helm template task-board helm/task-board --namespace task-board`: passed;
+  8 resources rendered.
+- `helm install task-board helm/task-board -n task-board --create-namespace
+  --wait --timeout 10m`: deployed; all three pods Ready; PVC Bound at 1 GiB.
+- Migration init logs: waited for PostgreSQL, then applied
+  `0001_create_tasks`.
+- `scripts/smoke-api.sh http://127.0.0.1:18080/api` through
+  `kubectl port-forward`: passed full CRUD.
+- Persistence: created a task, deleted `task-board-postgresql-0`, waited for
+  the StatefulSet pod to return, then fetched the task successfully; the PVC
+  remained Bound.
+- Backend rollout restart: new pod completed the migration init container and
+  became Ready.
+- `helm upgrade task-board helm/task-board -n task-board --wait`: revision 2
+  deployed.
+- Cleanup: `helm uninstall` removed workloads but retained the PVC; deleting
+  the PVC and namespace completed cleanup; a clean reinstall succeeded.
+- Runtime checks: UIDs 10001 (backend), 101 (frontend), 999 (PostgreSQL); all
+  three containers have a read-only root filesystem; `/tmp` is writable.
+
+## 8. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Minikube memory pressure | 2 CPU / 4 GiB profile; keep only the app running; monitoring is M6 |
+| GHCR image pull failure | Public packages, `IfNotPresent`, pre-pull validation; document anonymous access |
+| PVC permissions with hostPath | StatefulSet uses fsGroup 999; validated non-root write to the PVC |
+| Migration ordering | Init containers wait for PostgreSQL, then migrate before the API starts |
+| Read-only root filesystem | Writable emptyDirs/PVC for `/tmp`, nginx config/cache/log, PostgreSQL runtime paths |
+| Backend scale-out runs migrations per pod | M4 keeps one replica; revisit a dedicated Job when scaling |
+| Branch protection blocks bot push | `GITOPS_UPDATE_ENABLED` stays dormant until an M5 bypass is configured |
+| Helm 3 vs Argo CD Helm support | Chart uses stable `apiVersion: v2`; validate Argo CD rendering in M5 |
+| Host access only via port-forward | Documented command; ingress is optional later |
+
+## 9. File map
+
+| Path | Action | Purpose |
+|---|---|---|
+| `helm/task-board/**` | add | Chart and templates |
+| `docs/milestone-4-plan.md` | add | This plan |
+| `docs/kubernetes-deployment.md` | add | Deploy, port-forward, values, persistence, cleanup, troubleshooting |
+| `docs/m4-validation.md` | add | Validation evidence |
+| `docs/setup-linux.md` | update | Minikube/kubectl/Helm versions and commands |
+| `docs/setup-macos.md` | update | Same for macOS/Apple Silicon |
+| `README.md` | update | M4 status, chart usage, docs links |
+| `docs/architecture.md` | update | Kubernetes topology and chart design |
+| `docs/implementation-plan.md` | update | M4 decisions and validation record |
+| `Makefile` | update | `helm-lint`, `helm-template` |
+| `.github/workflows/build-publish.yaml` | update | GitOps variable guard |
+| `.github/workflows/ci.yaml` | update | Helm lint/template CI job; add `helm` to required checks if desired |
+
+## 10. Owner actions and attention
+
+1. Review and merge the M4 PR.
+2. After M4, decide the GitOps bot-push strategy and set
+   `GITOPS_UPDATE_ENABLED=true` in M5.
+3. The Helm CI job exists; add `helm` to the branch-protection required checks
+   if chart validation should block merges.
+4. Keep the Minikube profile resource limits in mind; monitoring is deferred
+   to M6.
+
+## 11. Definition of done
+
+- [x] Chart exists and passes `helm lint` / `helm template`.
+- [x] Minikube deploys the chart with all pods Ready.
+- [x] Frontend reaches the backend through the in-cluster Service and CRUD smoke passes.
+- [x] PostgreSQL uses a PVC and data survives a pod restart.
+- [x] Probes, resources, ConfigMaps, Secret references, and non-root/read-only settings are present.
+- [x] Port-forward access is documented.
+- [x] Cleanup and clean reinstall are validated.
+- [x] GitOps job is safely dormant under branch protection.
+- [ ] M4 docs and PR are merged.
+- [x] Helm CI job is added and validated; adding it as a required check is an owner action.

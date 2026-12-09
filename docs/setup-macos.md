@@ -45,20 +45,49 @@ docker compose version
 
 ## 3. Minikube, kubectl, Helm (required from Milestone 4)
 
+Milestone 4 is validated with Minikube v1.39.0, Kubernetes v1.37.0,
+kubectl v1.37.4, and Helm v3.22.2. The Docker driver profile uses containerd
+2.3.4 with 2 CPUs, 4096 MiB memory, and a 20 GB disk. Docker Desktop from
+section 2 must be running.
+
 ```bash
 brew install minikube kubectl helm
 
-minikube start --driver=docker --cpus=2 --memory=4096 --disk-size=20g
-kubectl get nodes
-helm version
+# Verify the pinned versions:
+minikube version          # v1.39.0
+kubectl version --client  # v1.37.4
+helm version --short      # v3.22.2+g...
 ```
 
-Start with a single node and enable monitoring only when needed.
+If Homebrew resolves newer versions, install the official release binaries
+pinned to the versions above instead:
 
-> **Apple Silicon note:** M3 publishes multi-arch `linux/amd64` and
-> `linux/arm64` images under one `sha-<full SHA>` tag. Local builds are `arm64`,
-> and the cluster pulls the matching architecture. Helm deployment is
-> Milestone 4.
+- Minikube: <https://github.com/kubernetes/minikube/releases/tag/v1.39.0>
+- kubectl: <https://dl.k8s.io/release/v1.37.4/bin/darwin/arm64/kubectl>
+  (or `darwin/amd64` on Intel)
+- Helm: <https://get.helm.sh/helm-v3.22.2-darwin-arm64.tar.gz>
+  (or `darwin-amd64` on Intel)
+
+Start the single-node cluster and verify it:
+
+```bash
+minikube start --driver=docker --cpus=2 --memory=4096 --disk-size=20g \
+  --kubernetes-version=v1.37.0
+
+kubectl get nodes
+minikube status
+```
+
+> **Apple Silicon note:** the local Minikube cluster is `arm64`. Published
+> `linux/amd64` and `linux/arm64` images share the same `sha-<full SHA>` tag,
+> so the chart's image tags work unchanged on Intel and Apple Silicon. The
+> Helm chart and
+> `kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board`
+> commands are identical on both architectures.
+
+See [Kubernetes deployment](kubernetes-deployment.md) for chart deployment,
+values, persistence, cleanup, and the port-forward host path. Start with a
+single node and enable monitoring only when needed.
 
 ## 4. Run the application locally
 
@@ -112,6 +141,10 @@ PostgreSQL. The SQLite fallback is documented in the
 # Application checks (Node 24 is required for the frontend)
 nvm use 24
 make lint && make test
+
+# Helm chart checks (Milestone 4+)
+make helm-lint
+make helm-template
 
 # Compose cleanup
 make compose-down     # keep PostgreSQL data

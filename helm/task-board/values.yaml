@@ -1,0 +1,165 @@
+# Default values for the Task Board chart.
+
+nameOverride: ""
+fullnameOverride: ""
+
+backend:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/vishruthmd/cloud-native-devsecops-platform/backend
+    # CI replaces this with the immutable sha-<commit> tag published by the
+    # build workflow. Never change it to "latest" in Git.
+    tag: sha-3b6ba4bc2aa02587377dfa8ee91fb61e84c3ed58
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    # Resource templates must mount writable emptyDir volumes for paths the
+    # process writes to (for example /tmp); the image root filesystem stays read-only.
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  probes:
+    liveness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 6
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 6
+
+frontend:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/vishruthmd/cloud-native-devsecops-platform/frontend
+    # CI replaces this with the immutable sha-<commit> tag published by the
+    # build workflow. Never change it to "latest" in Git.
+    tag: sha-3b6ba4bc2aa02587377dfa8ee91fb61e84c3ed58
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    # Resource templates must mount writable emptyDir volumes for Nginx cache,
+    # pid, and temp paths; the image root filesystem stays read-only.
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  probes:
+    liveness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+
+config:
+  appEnv: production
+  logLevel: info
+  corsOrigins: "http://localhost:8080,http://127.0.0.1:8080"
+  dbConnectTimeout: "3"
+  backendUpstream: task-board-backend:8000
+
+postgresql:
+  image:
+    repository: postgres
+    tag: 17.8-alpine3.23
+    pullPolicy: IfNotPresent
+  # Demo-only credentials. They are committed for local Minikube use and must
+  # be replaced with an ExternalSecret or similar for any real deployment.
+  auth:
+    username: taskboard
+    password: taskboard
+    database: taskboard
+  service:
+    port: 5432
+  persistence:
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    # PostgreSQL needs writable PVC and runtime directories mounted separately
+    # (data, /var/run/postgresql, /tmp) because the root filesystem is read-only.
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  probes:
+    liveness:
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 6
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 6
+
+migration:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    # The migration init containers use a read-only root filesystem; the
+    # backend pod mounts a writable emptyDir at /tmp.
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]

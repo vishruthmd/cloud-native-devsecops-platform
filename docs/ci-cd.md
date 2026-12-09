@@ -11,9 +11,13 @@ Workflows live in `.github/workflows/`:
 
 | Workflow | File | Jobs |
 |---|---|---|
-| CI | `ci.yaml` | `backend`, `backend-postgres`, `frontend`, `docker-build-scan`, `compose-config` |
+| CI | `ci.yaml` | `backend`, `backend-postgres`, `frontend`, `docker-build-scan`, `helm`, `compose-config` |
 | Security Scan | `security-scan.yaml` | `trivy-fs` |
 | Build and Publish | `build-publish.yaml` | `preflight`, `publish`, `merge`, `update-gitops` |
+
+The CI `helm` job installs Helm v3.22.2 from the official release archive with
+SHA-256 checksum verification, then runs `helm lint helm/task-board` and
+`helm template task-board helm/task-board --namespace task-board`.
 
 ```text
 pull_request
@@ -22,18 +26,19 @@ pull_request
     │   ├─ backend-postgres     PostgreSQL migration + API smoke test
     │   ├─ frontend             lint, tests, production build
     │   ├─ docker-build-scan    amd64 image build + Trivy (no push)
+    │   ├─ helm                 Helm v3.22.2 lint + template
     │   └─ compose-config       Compose validation
     └─ security-scan.yaml
         └─ trivy-fs             filesystem/config scan + SARIF
 
 push to main
-    ├─ ci.yaml                  tests and Compose validation; image job skipped
+    ├─ ci.yaml                  tests, Compose and Helm validation; image job skipped
     ├─ security-scan.yaml       filesystem/config scan
     └─ build-publish.yaml
         ├─ preflight            detect helm/task-board/values.yaml
         ├─ publish              backend/frontend × amd64/arm64, scan, push
         ├─ merge                multi-arch manifest per component
-        └─ update-gitops        skipped until the Helm chart exists
+        └─ update-gitops        skipped unless GITOPS_UPDATE_ENABLED=true
 ```
 
 ## 1. Triggers
@@ -79,7 +84,7 @@ scopes not listed there are set to `none` for that job.
 | `build-publish.yaml` (`preflight`) | `contents: read` | Check whether the Helm values file exists |
 | `build-publish.yaml` (`publish`) | `contents: read`, `packages: write` | Push scanned per-platform images to GHCR |
 | `build-publish.yaml` (`merge`) | `contents: read`, `packages: write` | Create and inspect the multi-arch manifest |
-| `build-publish.yaml` (`update-gitops`) | `contents: write` | Commit the image-tag change to `main` |
+| `build-publish.yaml` (`update-gitops`) | `contents: write` | Commit the image-tag change to `main` when `GITOPS_UPDATE_ENABLED=true` |
 
 Pull requests cannot publish images because of four independent boundaries:
 
@@ -91,7 +96,7 @@ Pull requests cannot publish images because of four independent boundaries:
 3. **Reference guard.** Every job in `build-publish.yaml` requires
    `github.ref == 'refs/heads/main'`. A manual dispatch from a feature branch
    skips every publish job.
-4. **No secrets.** M3 stores no registry or cloud credentials. The only
+4. **No secrets.** The pipeline stores no registry or cloud credentials. The only
    credential is the per-job `GITHUB_TOKEN`; PR workflows request no
    `packages: write`, and fork PR tokens are read-only regardless of the
    requested permissions.
@@ -154,8 +159,8 @@ Both architectures are built natively. QEMU emulation is not used.
 | `frontend` | `ubuntu-24.04` | `ubuntu-24.04-arm` |
 
 1. **`preflight`** checks for `helm/task-board/values.yaml` and sets the
-   `chart_exists` output. The chart is absent in M3, so the GitOps job stays
-   dormant.
+   `chart_exists` output. The chart exists in M4, but the GitOps job stays
+   dormant while `GITOPS_UPDATE_ENABLED` is unset.
 2. **`publish`** runs as a matrix of two components by two architectures. Each
    job checks out the repository, sets up Buildx, logs in to GHCR, and builds
    only its native platform (`linux/amd64` or `linux/arm64`) with `push: false`
@@ -180,8 +185,11 @@ Both architectures are built natively. QEMU emulation is not used.
 6. The merge job verifies the result with `docker buildx imagetools inspect`.
    The merge runs only after both platform jobs succeed, and
    `imagetools create` fails if either platform tag is missing.
-7. **`update-gitops`** runs only after `merge` and `preflight`, and only when the
-   chart exists. It rewrites the two image tags and commits the change.
+7. **`update-gitops`** runs only after `merge` and `preflight`, only on `main`,
+   only when the chart exists, and only when
+   `vars.GITOPS_UPDATE_ENABLED == 'true'`. It rewrites the two image tags and
+   commits the change. In M4 the chart exists but the variable is intentionally
+   unset, so the job is skipped.
 
 A component's final `sha-<full SHA>` tag exists only after both of its platform
 scans pass and its merge job succeeds. `fail-fast: false` lets both components
@@ -234,6 +242,12 @@ The applied configuration requires these status checks on `main`:
 | `compose-config` | `ci.yaml` | `docker compose -f docker/compose.yaml config --quiet` |
 | `trivy-fs` | `security-scan.yaml` | Filesystem, secret, and misconfiguration scan |
 
+`ci.yaml` also runs the `helm` job described above. It runs on every pull
+request and `main` push, but the `helm` check is not part of the applied
+branch-protection rule; the seven checks above remain the required set.
+If the owner wants chart validation enforced, add `helm` to the required checks
+after M4.
+
 Applied branch protection settings:
 
 - Require a pull request before merging. For a solo project, zero required
@@ -252,7 +266,8 @@ append the matrix value (for example, `docker-build-scan (backend)`). The
 security job ID is `trivy-fs` and has no overriding display name, so its check
 is `trivy-fs`. On the first PR, confirm the exact labels in the list and use
 those if they differ from the table. The CI and security workflows have no path
-filters, so every PR produces all required checks.
+filters, so every PR produces all required checks; it also produces the
+non-required `helm` check.
 
 The weekly security scan can turn the default branch red when a newly disclosed
 fixable CVE affects the repository. It does not attach a status to an open PR,
@@ -269,7 +284,7 @@ so triage or fix it separately; do not silence the job to unblock a merge.
   workflows. Every action reference is a full commit SHA with a version comment;
   do not allow an unpinned `@vN` reference to replace one.
 - Leave **Allow GitHub Actions to create and approve pull requests** disabled
-  unless the M4 bot-PR option is selected.
+  unless the M5 bot-PR option is selected.
 - Public repositories get free standard GitHub-hosted runners, including
   `ubuntu-24.04-arm`, and free code scanning. This is why the pipeline can build
   and scan both architectures natively on every publish.
@@ -310,17 +325,29 @@ packages remain public.
 
 ### Secrets
 
-M3 requires **no repository secrets**. `GITHUB_TOKEN` is issued per job and is
-sufficient for checkout, code-scanning upload, and GHCR publishing.
+The pipeline currently requires **no repository secrets**. `GITHUB_TOKEN` is
+issued per job and is sufficient for checkout, code-scanning upload, and GHCR
+publishing.
 
 Do not add Docker Hub, GHCR, cloud, or SSH credentials. The workflows do not
-reference them. A fine-grained `GITOPS_TOKEN` is an M4 fallback only if branch
-protection blocks the bot push; it is not part of the M3 pipeline.
+reference them. A fine-grained `GITOPS_TOKEN` is an M5 option only if the owner
+selects that GitOps push mechanism; it is not part of the M4 pipeline.
 
 ## 8. GitOps update and loop prevention
 
-`update-gitops` is implemented now but skipped until M4 creates
-`helm/task-board/values.yaml`. When active, it updates:
+`update-gitops` is implemented, and M4 adds `helm/task-board/values.yaml`, but
+the job remains dormant. Its condition is:
+
+```yaml
+if: needs.preflight.outputs.chart_exists == 'true' && github.ref == 'refs/heads/main' && vars.GITOPS_UPDATE_ENABLED == 'true'
+```
+
+The repository variable `GITOPS_UPDATE_ENABLED` is intentionally unset in M4.
+`main` is branch-protected (section 6), so the job's direct push as
+`github-actions[bot]` would be blocked. Enabling the job before configuring a
+permitted push path would produce a failing run rather than an updated tag.
+
+When active, it updates:
 
 ```text
 .backend.image.tag  = "sha-<full SHA>"
@@ -344,17 +371,17 @@ Four independent measures prevent a rebuild loop:
 4. **No-op diff guard:** a diff check exits before creating an empty commit when
    the values already match.
 
-Branch protection may block the bot's direct push when M4 activates this job.
-Choose one option then:
+In M5, choose one push mechanism, configure it, and only then set
+`GITOPS_UPDATE_ENABLED=true`:
 
 | Option | Implementation | Trade-off |
 |---|---|---|
 | Ruleset bypass | Add the GitHub Actions bot/app as a bypass actor for `main` | Simplest for a solo project; the bypass is actor-wide, so review it |
-| Bot pull request | Grant `contents: write` and `pull-requests: write`; open a PR and let checks run | Most auditable; adds a PR and a manual merge per release |
+| Bot pull request | Use a GitHub App or fine-grained token that triggers workflows; grant `contents: write` and `pull-requests: write`; open a PR and let checks run | Most auditable; adds a PR and a manual merge per release. A PR opened with `GITHUB_TOKEN` does not trigger workflows |
 | Fine-grained token | Store `GITOPS_TOKEN` with `contents: write` and add its owner as a bypass actor, or use it to open a PR | Avoids relying on the workflow token, but adds a secret to rotate and protect |
 
-The first option is the M4 plan of record. M3 does not exercise any of them
-because the chart does not exist yet.
+M4 does not exercise any of them. The variable stays unset until the owner
+selects and configures a mechanism.
 
 ## 9. Manual dispatch behavior
 
@@ -375,6 +402,10 @@ gh workflow run build-publish.yaml --ref main
 - Dispatch `build-publish.yaml` from `main` to recover a publish after fixing a
   transient failure or to publish a commit that only changed ignored paths.
   Manual dispatch bypasses `paths-ignore`, but the main-ref guard still applies.
+- `update-gitops` remains skipped on a manual dispatch unless both
+  `helm/task-board/values.yaml` exists and the repository variable
+  `GITOPS_UPDATE_ENABLED` is `true`. In M4 the chart exists but the variable is
+  unset, so the job stays skipped.
 - Prefer **Re-run failed jobs** for a transient failure. It preserves the
   original event and commit and reuses caches; a manual dispatch creates a new
   run.
@@ -391,6 +422,8 @@ Run the same static checks before opening a PR:
 ```bash
 make ci-lint
 make scan-fs
+make helm-lint
+make helm-template
 docker compose -f docker/compose.yaml config --quiet
 ```
 
@@ -398,7 +431,9 @@ docker compose -f docker/compose.yaml config --quiet
 syntax, expression, and action-input mistakes, but it does not execute jobs;
 GitHub remains the final validator. `make scan-fs` runs the Trivy filesystem
 scan in the pinned `aquasec/trivy:0.77.0` container with the same scanners,
-severity, `ignore-unfixed`, and skip directories as CI.
+severity, `ignore-unfixed`, and skip directories as CI. `make helm-lint` and
+`make helm-template` mirror the CI `helm` job; use Helm v3.22.2 locally to match
+the pinned CI version.
 
 | CI job | Local equivalent |
 |---|---|
@@ -406,6 +441,7 @@ severity, `ignore-unfixed`, and skip directories as CI.
 | `backend-postgres` | `make compose-up && make smoke` |
 | `frontend` | Frontend commands below |
 | `docker-build-scan` | Build and scan both images below |
+| `helm` | `make helm-lint` / `make helm-template` |
 | `compose-config` | `docker compose -f docker/compose.yaml config --quiet` |
 | `trivy-fs` | `make scan-fs` |
 
@@ -468,7 +504,9 @@ rootless Docker, adjust the socket path in the Trivy `-v` mount.
 | A fork PR shows the SARIF upload as skipped or `Resource not accessible by integration` | Fork PRs get a read-only token, so the upload is intentionally guarded off | Expected. Use the `trivy-fs-results` artifact; the blocking scan still runs. Do not grant write permissions to fork PRs |
 | The arm64 publish job queues indefinitely or finds no matching runner | The repository is private, the organization restricts arm64 runners, the label is wrong, or GitHub is having an incident | Confirm the repository is public, use the exact `ubuntu-24.04-arm` label, check GitHub status, and re-run. If the policy changes, fall back to amd64-only and document it |
 | `build-publish` does not run after a push to `main` | The push only touched `helm/**`, `argocd/**`, `docs/**`, or Markdown files | Expected. Use **Run workflow** on `main` if a publish is genuinely needed for that commit |
-| `update-gitops` is skipped | `helm/task-board/values.yaml` does not exist yet | Expected in M3. The job activates in M4 when the chart is added |
+| `helm lint` or `helm template` fails | Chart templates or values are invalid, or the local Helm major version differs from CI | Run `make helm-lint` and `make helm-template` with Helm v3.22.2; fix the reported template or values error. CI installs that pinned version after checksum verification |
+| `helm install --wait` times out | Images are not pullable, a probe never becomes Ready, the PVC is not schedulable, or the node lacks CPU/memory | Inspect `kubectl get pods,pvc -n task-board`, `kubectl describe pod`, and `kubectl logs`; confirm the GHCR image tags and public package access, then fix the probe, resource, or PVC issue. Migration init containers can consume the 10-minute timeout |
+| `update-gitops` is skipped although the chart exists | Repository variable `GITOPS_UPDATE_ENABLED` is unset or `false` | Expected in M4. The job is dormant by design under branch protection; do not set the variable until an M5 push mechanism is configured (section 8) |
 | The Trivy image gate fails before the per-platform push | A fixable HIGH or CRITICAL finding in the base image or application dependency | Fix the image or dependency; if an exception is unavoidable, add a scoped, commented ignore with an owner and review date. Do not blanket-ignore |
 
 ## 12. Validation checklist
@@ -529,6 +567,24 @@ Validated on 2026-12-09 at commit `3b6ba4b`; full evidence is in
 - [x] Record the run URLs, image digests, and platform lists in
       [m3-validation.md](m3-validation.md) and
       [implementation-plan.md](implementation-plan.md).
+
+### M4 Minikube deploy
+
+Local Minikube results are recorded in [m4-validation.md](m4-validation.md).
+The M4 PR and the remote `helm` check have not been validated yet.
+
+- [x] `make helm-lint` and `make helm-template` pass with Helm v3.22.2.
+- [x] `helm install task-board helm/task-board -n task-board
+      --create-namespace --wait --timeout 10m` completes and the frontend,
+      backend, and PostgreSQL pods become Ready.
+- [x] The PostgreSQL PVC is Bound at 1 GiB and survives deleting
+      `task-board-postgresql-0`; the replacement pod reads the previously
+      created task.
+- [x] `scripts/smoke-api.sh http://127.0.0.1:18080/api` passes full CRUD through
+      `kubectl port-forward`.
+- [x] `helm uninstall` removes the workloads but retains the PVC; deleting the
+      PVC and namespace is a separate, intentional cleanup step.
+- [x] Evidence is recorded in [m4-validation.md](m4-validation.md).
 
 Related: [Milestone 3 execution plan](milestone-3-plan.md),
 [M3 validation record](m3-validation.md), and [architecture](architecture.md).

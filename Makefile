@@ -6,7 +6,7 @@ APP_PORT ?= 8080
 ACTIONLINT_VERSION ?= 1.7.12
 ACTIONLINT_DIR ?= /tmp/opencode/bin
 
-.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs smoke lint ci-lint scan-fs test clean
+.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs helm-lint helm-template smoke lint ci-lint scan-fs test clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -62,6 +62,12 @@ compose-ps: ## Show Compose service status
 
 compose-logs: ## Follow logs from all Compose services
 	$(COMPOSE) logs -f --tail=100
+
+helm-lint: ## Lint the Helm chart
+	helm lint helm/task-board
+
+helm-template: ## Render the Helm chart without printing the manifests
+	helm template task-board helm/task-board --namespace task-board > /dev/null
 
 smoke: ## Run the API smoke test against the Compose frontend
 	./scripts/smoke-api.sh http://localhost:$(APP_PORT)/api

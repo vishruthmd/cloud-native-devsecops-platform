@@ -80,7 +80,54 @@ migrate (same backend image, one-shot) ──alembic upgrade head──▶ postg
   one-shot service explicitly.
 - The browser uses one origin, so CORS is not required for normal Compose use.
 
-## 5. API
+## 5. Kubernetes topology (M4)
+
+`helm/task-board` deploys the same workload to Minikube as release `task-board`
+in namespace `task-board`. The values contract is `.backend.image.tag` and
+`.frontend.image.tag`; both reference published immutable `sha-<full SHA>`
+images.
+
+```text
+Browser :8080
+    │ kubectl port-forward
+    ▼
+task-board-frontend Service (ClusterIP :8080)
+    │
+    ▼
+frontend Deployment (Nginx, UID 101, read-only root FS)
+    │ /api
+    ▼
+task-board-backend Service (ClusterIP :8000)
+    │
+    ▼
+backend Deployment (Uvicorn, UID 10001)
+    ├─ init: wait-for-postgres (pg_isready)
+    ├─ init: alembic upgrade head
+    └─ app container
+    │
+    ▼
+task-board-postgresql headless Service (:5432)
+    │
+    ▼
+PostgreSQL StatefulSet (UID 999)
+    └─ 1Gi PVC
+```
+
+- Backend init containers wait for PostgreSQL with `pg_isready`, then run
+  `alembic upgrade head`; the app container starts after migrations succeed.
+- The migration is intentionally an init container, not a post-install Helm
+  hook: `helm install --wait` can wait for backend readiness before
+  post-install hooks, which would deadlock.
+- `kubectl port-forward svc/task-board-frontend 8080:8080 -n task-board` is the
+  supported host path. Ingress and TLS are deferred.
+- Security: workloads run as non-root UIDs (frontend 101, backend 10001,
+  PostgreSQL 999) with read-only root filesystems and writable emptyDirs/PVC,
+  dropped capabilities, and `RuntimeDefault` seccomp. The committed Secret is
+  demo-only.
+- Deployment steps are in [kubernetes-deployment.md](kubernetes-deployment.md);
+  local Minikube evidence is in [m4-validation.md](m4-validation.md).
+
+## 6. API
 
 | Method | Path | Purpose | Success |
 |---|---|---|---|
@@ -100,7 +147,7 @@ migrate (same backend image, one-shot) ──alembic upgrade head──▶ postg
   without driver details or stack traces.
 - OpenAPI: `/api/openapi.json`; interactive docs: `/api/docs`.
 
-## 6. Data model
+## 7. Data model
 
 ```text
 tasks
@@ -116,7 +163,7 @@ tasks
 `Enum(native_enum=False)` so the schema is portable to SQLite for tests. Index:
 `ix_tasks_status`. Migration: `migrations/versions/0001_create_tasks.py`.
 
-## 7. Configuration
+## 8. Configuration
 
 | Variable | Default | Used by |
 |---|---|---|
@@ -135,10 +182,10 @@ Real values belong in untracked `.env` files or Kubernetes Secrets/ConfigMaps.
 Compose reads `docker/.env` (ignored); `docker/.env.example` holds demo-only
 placeholders. The defaults are not production credentials.
 
-## 8. Delivery design
+## 9. Delivery design
 
-M3 implements the GitHub Actions half of this flow; Helm, Minikube, and Argo CD
-are added in M4–M5.
+M3 implements the GitHub Actions half of this flow. M4 adds the Helm chart and
+local Minikube deployment; Argo CD reconciliation is M5.
 
 1. PRs run `ci.yaml`: backend lint/tests, a PostgreSQL migration and API smoke
    test, frontend lint/tests/build, an amd64 Docker build with a Trivy image
@@ -151,19 +198,22 @@ are added in M4–M5.
    `ubuntu-24.04-arm` (arm64). Each platform image is scanned with Trivy before
    it is pushed as `sha-<full SHA>-amd64` or `sha-<full SHA>-arm64`. A merge job
    combines the scanned platform images into the multi-arch
-   `sha-<full SHA>` manifest. QEMU is not used.
+   `sha-<full SHA>` manifest. QEMU is not used. The M4 chart deploys these
+   published immutable images.
 4. Only the `publish` and `merge` jobs receive `packages: write`; PR workflows
    never log in to GHCR and never push. `update-gitops` is the only job with
    `contents: write`.
-5. The GitOps job is implemented behind a `helm/task-board/values.yaml`
-   existence guard and stays dormant until M4. When active, it rewrites
-   `.backend.image.tag` and `.frontend.image.tag` and commits as
-   `github-actions[bot]`.
+5. The chart now exists, so the GitOps values update job is gated by the
+   repository variable `GITOPS_UPDATE_ENABLED`. It stays dormant because `main`
+   is branch-protected; M5 must configure a ruleset bypass, bot PR, or token
+   strategy before enabling it. When active, it rewrites `.backend.image.tag`
+   and `.frontend.image.tag` and commits as `github-actions[bot]`.
 6. Loop prevention: `build-publish.yaml` ignores `helm/**`, `argocd/**`,
    `docs/**`, and Markdown-only pushes; the bot commit ends in `[skip ci]`; and
    pushes made with `GITHUB_TOKEN` do not start new workflow runs.
-7. Argo CD reconciles the Helm chart from Git. `kubectl` edits are drift and are
-   reverted (or demonstrated and reconciled).
+7. Argo CD reconciles the Helm chart from Git. Reconciliation is M5; the M4
+   chart is ready for it. `kubectl` edits are drift and are reverted (or
+   demonstrated and reconciled).
 8. Deployment uses the immutable full-SHA tag; `latest` is never produced.
 9. Rollback = revert the Git commit or set the values to a previously published
    immutable tag.
@@ -177,7 +227,12 @@ M3 was validated end-to-end on 2026-12-09. PR #1 merged as `3b6ba4b`; the first
 trusted `main` publish produced public multi-arch backend and frontend images
 at `sha-3b6ba4b…`. See [m3-validation.md](m3-validation.md) for the evidence.
 
-## 9. Observability design
+M4 was validated locally on Minikube: chart lint/template, install with all pods
+Ready, CRUD smoke through port-forward, and PVC persistence across a PostgreSQL
+pod restart. No M4 PR or remote validation is claimed; the local evidence is in
+[m4-validation.md](m4-validation.md).
+
+## 10. Observability design
 
 - Backend exposes `/metrics` (Milestone 6) for request count, latency, and error
   rate.
@@ -186,7 +241,7 @@ at `sha-3b6ba4b…`. See [m3-validation.md](m3-validation.md) for the evidence.
 - Dashboards are only claimed working once Prometheus targets are UP and panels
   show collected data.
 
-## 10. Key decisions and trade-offs
+## 11. Key decisions and trade-offs
 
 See the decision table in
 [implementation-plan.md](implementation-plan.md#decisions). Notable trade-offs:

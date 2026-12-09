@@ -6,8 +6,11 @@ validated. Update it whenever a milestone changes.
 
 ## Current status snapshot (2026-12-09)
 
-- Milestones 1–3 are complete and validated end-to-end. The repository is public
-  at <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
+- Milestones 1–3 are complete and validated end-to-end. M4's Helm chart and
+  local Minikube deployment are implemented and locally validated. The M4 PR is
+  not merged and remote CI has not been run for M4; M5 Argo CD is next after the
+  M4 merge. The repository is public at
+  <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
 - M3 was merged as PR #1 at `3b6ba4b`. PR checks, the trusted `main` publish, the
   multi-arch GHCR manifests, anonymous pulls, and both public package pages are
   verified. Full evidence is in [m3-validation.md](m3-validation.md).
@@ -17,29 +20,39 @@ validated. Update it whenever a milestone changes.
   in the M3 local validation record below.
 - Docker Engine 29.10.0, Compose v5.8.0, and Buildx v0.39.1 are installed. The
   `downforce` user was added to the `docker` group; existing shells need
-  `newgrp docker` or a re-login (validation here used `sg docker`). Minikube,
-  kubectl, and Helm are not installed yet.
+  `newgrp docker` or a re-login (validation here used `sg docker`). Minikube
+  v1.39.0, Kubernetes v1.37.0, kubectl v1.37.4, and Helm v3.22.2 are installed.
+- The local Minikube profile is `minikube`: Docker driver, containerd 2.3.4,
+  2 CPUs, 4 GiB memory, and a 20 GB disk. The node is Ready and the default
+  StorageClass is `standard` (minikube-hostpath).
 - Host: Linux Mint 22.3, Node 24.22.3 via nvm, uv 0.7.3.
 - Compose is the supported local runtime: `make compose-up`, `make smoke`,
   `make compose-down`. SQLite remains a test/smoke-only Docker-free fallback.
-- Next: M4 Minikube and Helm. The GitOps image-tag update activates when
-  `helm/task-board/values.yaml` exists.
+- M4 evidence is in [m4-validation.md](m4-validation.md): `helm lint` and
+  `helm template` passed, Helm deployed three Ready pods, the PVC bound at
+  1 GiB, CRUD smoke passed through port-forward, and data survived PostgreSQL
+  pod deletion and pod/namespace cleanup.
+- Next: M5 Argo CD, after the M4 PR is merged.
 
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD and is now a Git repository
-  on `main` with Milestones 1–3 implemented and validated end-to-end.
+  on `main` with Milestones 1–3 complete and M4 implemented and locally
+  validated on `m4/minikube-helm`, pending PR and merge.
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
   0.7.3, Node 24.22.3 (installed via nvm), Git 2.43, Docker Engine 29.10.0,
-  Compose v5.8.0, Buildx v0.39.1.
-- Minikube, kubectl, and Helm are **not installed yet**. They are required from
-  Milestone 4 and will be introduced with documented, reproducible host steps.
+  Compose v5.8.0, Buildx v0.39.1, Minikube v1.39.0, Kubernetes v1.37.0,
+  kubectl v1.37.4, Helm v3.22.2.
+- The Minikube profile uses the Docker driver with 2 CPUs, 4 GiB memory, and a
+  20 GB disk; the default StorageClass is `standard`. The pinned toolchain and
+  host steps are documented in `docs/setup-linux.md` and `docs/setup-macos.md`.
 - The public GitHub remote exists. M3 workflows are implemented and validated
   locally and remotely; the first trusted GHCR publish succeeded. Branch
   protection was applied to `main` on 2026-12-09, and the seven required status
-  checks are registered.
+  checks are registered. CI also contains a `helm` job (D35) that is not yet a
+  required check.
 
 ## 2. Target architecture
 
@@ -94,6 +107,12 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D27 | The GitOps image-tag update is implemented behind a `helm/task-board/values.yaml` existence guard and stays dormant until M4 | FR-05's deployment-configuration reference is completed in M4 without a no-op M3 job |
 | D28 | `make ci-lint` and `make scan-fs` provide local parity for actionlint and Trivy | Workflow and scan failures are caught before pushing |
 | D29 | SARIF is uploaded to GitHub code scanning for pushes and same-repo PRs; fork PRs run the blocking scan and keep the artifact but skip the upload | Avoids read-only-token upload failures while retaining fork coverage |
+| D30 | The `helm/task-board` chart owns the frontend, backend, and PostgreSQL resources; images use immutable `sha-<full SHA>` tags, and the GitOps values contract is only `.backend.image.tag` / `.frontend.image.tag` | One chart for the app with a narrow, stable surface for automated tag updates |
+| D31 | PostgreSQL is a single-replica StatefulSet with a 1 GiB PVC, UID/GID/fsGroup 999, and a read-only root filesystem with writable database/runtime mounts | Persistent, non-root database that fits the local cluster without an operator |
+| D32 | Migrations run in backend initContainers (`pg_isready` wait, then `alembic upgrade head`), not a Helm hook Job; M4 uses one backend replica | Avoids the `helm install --wait` ordering deadlock between post-install hooks and backend readiness, with one migration owner |
+| D33 | Host access uses `kubectl port-forward`; ingress/TLS and paid load balancers are deferred | Zero-cost local access on Linux and macOS; no cloud dependency |
+| D34 | `update-gitops` is gated by repository variable `GITOPS_UPDATE_ENABLED` because `main` is branch-protected; it stays dormant until the owner configures a bypass, PR, or token strategy in M5 | Activates the chart-presence path without violating branch protection |
+| D35 | CI has a `helm` job using Helm v3.22.2 with SHA-256 checksum verification; it is a recommended eighth required check, but branch protection currently requires seven | Catches chart lint/render errors on PRs without changing protection before owner approval |
 
 ## 3. Milestones
 
@@ -270,16 +289,60 @@ make compose-down
 Exit criteria met: meaningful PR checks; trusted merge published traceable
 multi-arch images. M3 is complete.
 
-### Milestone 4 — Minikube and Helm ⏳
+### Milestone 4 — Minikube and Helm ✅ implemented and locally validated; PR pending
 
-- [ ] Host setup docs for Docker + Minikube (Linux/macOS), pinned versions.
-- [ ] Helm chart: Deployments, Services, ConfigMap, Secret refs, PVC,
-      probes, resources, securityContext, non-root, read-only FS where possible.
-- [ ] PostgreSQL in-cluster with persistent volume.
-- [ ] Host access via port-forward and/or tested ingress; cleanup commands.
-- [ ] `helm lint`/`helm template` validation; deploy and smoke test.
+- [x] Host setup docs for Docker + Minikube (Linux/macOS) with pinned Minikube
+      v1.39.0, Kubernetes v1.37.0, kubectl v1.37.4, and Helm v3.22.2.
+- [x] Helm chart `helm/task-board`: frontend/backend/PostgreSQL Deployments and
+      StatefulSet, Services, ConfigMap, Secret references, PVC, probes,
+      resources, security contexts, non-root, read-only FS where possible.
+- [x] PostgreSQL in-cluster as a single-replica StatefulSet with a 1 GiB PVC;
+      data survives pod deletion.
+- [x] Minikube deploy: `helm install --wait` reached 3 Ready pods with the PVC
+      Bound at 1 GiB.
+- [x] Full CRUD smoke through `kubectl port-forward`.
+- [x] `helm upgrade` reached revision 2; a backend rollout restart re-ran the
+      migration init container.
+- [x] Cleanup/uninstall retained the PVC; PVC and namespace deletion followed
+      by a clean reinstall succeeded.
+- [x] M4 deployment, setup, architecture, and validation docs updated.
+- [ ] M4 PR reviewed and merged; remote PR checks pending.
+- [ ] Optional `helm` CI check added to branch-protection required checks.
 
-Exit criteria: app Ready in Minikube via Helm; FR-06 met.
+#### M4 local validation (2026-12-09)
+
+Environment: Minikube v1.39.0, Kubernetes v1.37.0, kubectl v1.37.4, Helm
+v3.22.2; profile `minikube` with the Docker driver, 2 CPUs, 4096 MiB memory,
+20 GB disk, and default StorageClass `standard`.
+
+```bash
+helm lint helm/task-board
+helm template task-board helm/task-board --namespace task-board
+helm install task-board helm/task-board -n task-board --create-namespace --wait --timeout 10m
+kubectl port-forward svc/task-board-frontend 18080:8080 -n task-board
+./scripts/smoke-api.sh http://127.0.0.1:18080/api
+kubectl delete pod task-board-postgresql-0 -n task-board
+kubectl rollout restart deployment/task-board-backend -n task-board
+helm upgrade task-board helm/task-board -n task-board --wait
+helm uninstall task-board -n task-board
+```
+
+- `helm lint` passed (1 chart, 0 failed; only the informational `icon is
+  recommended` message) and `helm template` passed with 8 resources rendered.
+- `helm install --wait` succeeded; all 3 pods were Ready; the PVC was Bound at
+  1 GiB; the init container applied migration `0001_create_tasks`.
+- Full CRUD smoke passed through `kubectl port-forward`.
+- Deleting `task-board-postgresql-0` preserved data and the PVC stayed Bound;
+  a backend rollout restart re-ran the migration init container and became
+  Ready; `helm upgrade` succeeded at revision 2.
+- `helm uninstall` retained the PVC; deleting the PVC and namespace completed
+  cleanup; a clean reinstall succeeded.
+- Runtime UIDs were 10001 (backend), 101 (frontend), and 999 (PostgreSQL); all
+  three root filesystems were read-only and `/tmp` was writable.
+- Full detail: [m4-validation.md](m4-validation.md).
+
+Exit criteria met locally: app Ready in Minikube via Helm; FR-06. PR merge and
+remote CI remain pending.
 
 ### Milestone 5 — Argo CD GitOps ⏳
 
@@ -324,8 +387,10 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Compose config/build | `docker compose -f docker/compose.yaml config --quiet && ... build --pull` | every Compose change |
 | Compose runtime | `make compose-up && make smoke` | every Compose change |
 | Persistence | restart postgres and plain `down`/`up`, then fetch a task | M2+ |
-| Helm | `helm lint`, `helm template`, `kubectl apply --dry-run=server` | M4+ |
-| Cluster smoke | CRUD through port-forward/ingress | M4+ |
+| Helm render | `helm lint helm/task-board && helm template task-board helm/task-board --namespace task-board` | every chart change, M4+ |
+| Minikube deploy | `helm upgrade --install task-board helm/task-board -n task-board --create-namespace --wait`; `kubectl get pods,pvc -n task-board` | every chart/image change, M4+ |
+| Cluster smoke | `scripts/smoke-api.sh` through `kubectl port-forward` | every helm deploy, M4+ |
+| PVC persistence | delete `task-board-postgresql-0`, wait Ready, fetch the task; `helm uninstall` retains the PVC | M4+ |
 | GitOps | Argo sync/drift/rollback scenario | M5+ |
 | Monitoring | Prometheus targets UP; Grafana panels populated | M6+ |
 
@@ -333,17 +398,20 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 
 | Risk | Mitigation |
 |---|---|
-| Laptop RAM (15 GiB, ~4–8 GiB free) | build sequentially; single-node Minikube; monitoring only when needed |
+| Minikube memory pressure (2 CPU/4 GiB profile on a 15 GiB host) | run only the app in M4; defer monitoring to M6; rebuild images sequentially |
 | Minikube/Helm install requires sudo or new packages | explicit approval before host changes; document manual steps |
+| PVC/hostPath permissions | StatefulSet uses fsGroup 999; non-root writes validated on the PVC; document cleanup and reinstall |
+| Migration ordering | init containers wait for `pg_isready`, then run `alembic upgrade head` before the API starts; one backend replica in M4 |
 | GHCR pull failures | public images/packages for demo; document pull secrets |
 | GitOps publish loop | deployment-only commits excluded from build triggers |
-| Local LoadBalancer absent | port-forward or tested ingress |
-| Tool drift | pin versions; validate against official docs before M4/M6 |
+| Local LoadBalancer absent | `kubectl port-forward` for M4; ingress deferred |
+| Tool drift | pin versions; validate against official docs before M5/M6 |
 | Scanner findings | severity policy + documented exceptions, no silent ignores |
 | Base-image CVE drift | rebuild on a schedule; runtime images apply distro security updates; re-scan every build; refresh pinned base images |
 | arm64 runner availability | use native `ubuntu-24.04-arm`; keep a documented amd64 fallback; per-platform caches and timeouts |
 | GHCR package visibility not inherited | verify package settings after the first publish; set both packages public manually if needed |
-| Branch protection blocks M4 bot push | choose bypass, bot PR, or `GITOPS_TOKEN` in M4; documented in `docs/ci-cd.md` |
+| Branch-protection GitOps push | `GITOPS_UPDATE_ENABLED` stays dormant; owner chooses a bypass actor, bot PR, or fine-grained token in M5 |
+| Helm/Argo CD compatibility | chart uses stable `apiVersion: v2` and no Helm-4-only features; validate Argo CD rendering in M5 |
 | Workflow pin drift | re-check action/tool tags and SHAs before workflow changes; `actionlint`; Dependabot deferred to M7 |
 
 ## 6. Decisions requiring owner approval
@@ -355,7 +423,14 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
    M3 implementation decisions are recorded as D21–D29; no further approval is
    needed for those. Branch protection was applied on 2026-12-09 with the
    required checks documented in `docs/ci-cd.md`.
-3. **Minikube driver** (Docker preferred per PRD) and cluster resource profile in
-   Milestone 4.
-4. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
+3. **Minikube driver and cluster resource profile.** The Docker driver with
+   2 CPUs, 4 GiB memory, a 20 GB disk, and the `standard` StorageClass was used
+   for M4 local validation; no further M4 approval is needed.
+4. **GitOps bot-push strategy (pending, M5).** Choose a ruleset bypass actor, a
+   bot PR, or a fine-grained `GITOPS_TOKEN`; then set
+   `GITOPS_UPDATE_ENABLED=true`. The job remains dormant until then.
+5. **Optional `helm` required check (pending).** The CI job exists and is
+   recommended as the eighth required check; branch protection currently
+   requires seven. The owner decides whether to add it.
+6. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
    Grafana charts (choose in M6 based on measured RAM).
