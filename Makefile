@@ -3,8 +3,10 @@ FRONTEND_DIR := application/frontend
 COMPOSE_FILE := docker/compose.yaml
 COMPOSE := docker compose -f $(COMPOSE_FILE)
 APP_PORT ?= 8080
+ACTIONLINT_VERSION ?= 1.7.12
+ACTIONLINT_DIR ?= /tmp/opencode/bin
 
-.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs smoke lint test clean
+.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs smoke lint ci-lint scan-fs test clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -65,6 +67,45 @@ smoke: ## Run the API smoke test against the Compose frontend
 	./scripts/smoke-api.sh http://localhost:$(APP_PORT)/api
 
 lint: backend-lint frontend-lint ## Lint everything
+
+ci-lint: ## Lint GitHub Actions workflows with actionlint
+	@mkdir -p "$(ACTIONLINT_DIR)"
+	@if [ ! -x "$(ACTIONLINT_DIR)/actionlint" ]; then \
+		os=$$(uname -s | tr '[:upper:]' '[:lower:]'); \
+		case "$$os" in \
+			linux) os=linux ;; \
+			darwin) os=darwin ;; \
+			*) echo "ci-lint: unsupported OS: $$os" >&2; exit 1 ;; \
+		esac; \
+		arch=$$(uname -m); \
+		case "$$arch" in \
+			x86_64) arch=amd64 ;; \
+			aarch64|arm64) arch=arm64 ;; \
+			*) echo "ci-lint: unsupported architecture: $$arch" >&2; exit 1 ;; \
+		esac; \
+		url="https://github.com/rhysd/actionlint/releases/download/v$(ACTIONLINT_VERSION)/actionlint_$(ACTIONLINT_VERSION)_$${os}_$${arch}.tar.gz"; \
+		tmp=$$(mktemp); \
+		echo "Downloading actionlint v$(ACTIONLINT_VERSION) ($${os}/$${arch})..."; \
+		curl -fsSL "$$url" -o "$$tmp"; \
+		tar -xz -f "$$tmp" -C "$(ACTIONLINT_DIR)" actionlint; \
+		rm -f "$$tmp"; \
+	fi
+	"$(ACTIONLINT_DIR)/actionlint" .github/workflows/*.yaml
+
+scan-fs: ## Scan the repository for vulnerabilities, secrets, and misconfigurations with Trivy
+	docker run --rm \
+		-v "$(CURDIR)":/src \
+		-w /src \
+		aquasec/trivy:0.77.0 fs \
+		--scanners vuln,secret,misconfig \
+		--severity HIGH,CRITICAL \
+		--ignore-unfixed \
+		--skip-dirs .git \
+		--skip-dirs node_modules \
+		--skip-dirs application/frontend/node_modules \
+		--skip-dirs application/backend/.venv \
+		--skip-dirs application/frontend/dist \
+		.
 
 test: backend-test frontend-test ## Test everything
 
