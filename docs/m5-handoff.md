@@ -6,10 +6,13 @@ Status: handoff from the M4 session, 2026-12-09
 
 M5 was executed on `m5/argocd-gitops`: Argo CD v3.6.4 was installed and the
 existing `task-board` release was adopted, and sync, drift/self-heal, and Git
-rollback were validated locally. See [milestone-5-plan.md](milestone-5-plan.md),
-[argocd-gitops.md](argocd-gitops.md), and [m5-validation.md](m5-validation.md).
-The PR is pending. The rest of this file is the historical M4-to-M5 handoff and
-is unchanged.
+rollback were validated locally. PR #6 merged at `ac58968` on
+`2026-12-09T19:09:01Z`, and the post-merge publish-to-Argo loop is verified:
+bot commit `7bbcf94` triggered zero workflow runs and synced as
+`main (7bbcf94)`, leaving the Application `Synced`/`Healthy`. See
+[milestone-5-plan.md](milestone-5-plan.md), [argocd-gitops.md](argocd-gitops.md),
+and [m5-validation.md](m5-validation.md). The rest of this file is the historical
+M4-to-M5 handoff and is unchanged.
 
 Read this file first, then inspect the current repository state before changing
 anything. This file is intentionally written as a handoff, not as the final M5

@@ -3,10 +3,12 @@ FRONTEND_DIR := application/frontend
 COMPOSE_FILE := docker/compose.yaml
 COMPOSE := docker compose -f $(COMPOSE_FILE)
 APP_PORT ?= 8080
+DURATION ?= 60
+INTERVAL ?= 0.5
 ACTIONLINT_VERSION ?= 1.7.12
 ACTIONLINT_DIR ?= /tmp/opencode/bin
 
-.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs helm-lint helm-template smoke lint ci-lint scan-fs test clean
+.PHONY: help backend-install backend-lint backend-test backend-run backend-run-sqlite frontend-install frontend-lint frontend-test frontend-build frontend-run compose-config compose-build compose-up compose-down compose-reset compose-ps compose-logs helm-lint helm-template smoke traffic lint ci-lint scan-fs test clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -71,6 +73,9 @@ helm-template: ## Render the Helm chart without printing the manifests
 
 smoke: ## Run the API smoke test against the Compose frontend
 	./scripts/smoke-api.sh http://localhost:$(APP_PORT)/api
+
+traffic: ## Generate bounded CRUD traffic through the frontend
+	./scripts/generate-traffic.sh http://localhost:$(APP_PORT)/api $(DURATION) $(INTERVAL)
 
 lint: backend-lint frontend-lint ## Lint everything
 

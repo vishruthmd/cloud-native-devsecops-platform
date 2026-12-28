@@ -5,15 +5,18 @@ TypeScript** task board, a **FastAPI** REST API, and **PostgreSQL**, shipped
 through GitHub Actions, GHCR, Helm, Argo CD, Trivy, Prometheus, and Grafana on
 Minikube — with no paid cloud infrastructure.
 
-> **Status:** Milestones 1–5 are complete and validated locally. M5 installed
+> **Status:** Milestones 1–5 are merged and post-merge verified. M5 installed
 > Argo CD v3.6.4, adopted the existing `task-board` Helm release, and validated
-> Git sync, drift self-heal, and Git rollback on Minikube. The M5 pull request is
-> pending; no merge or remote check result is claimed. Milestone 6 — Prometheus
-> and Grafana monitoring — is next. Docker Compose remains the primary local
-> runtime. See [the implementation plan](docs/implementation-plan.md), [the M5
-> plan](docs/milestone-5-plan.md), [Argo CD operations](docs/argocd-gitops.md),
-> [M5 validation](docs/m5-validation.md), and the [M3](docs/m3-validation.md) and
-> [M4](docs/m4-validation.md) evidence.
+> Git sync, drift self-heal, and Git rollback on Minikube; PR #6 merged at
+> `ac58968`, and bot commit `7bbcf94` auto-synced with the Application
+> `Synced`/`Healthy`. Milestone 6 — Prometheus and Grafana monitoring — is
+> implemented and locally validated on `m6/observability`; its PR is pending.
+> M7 is next. Docker Compose remains the primary local runtime. See
+> [the implementation plan](docs/implementation-plan.md), [the M6
+> plan](docs/milestone-6-plan.md), [the monitoring guide](docs/monitoring.md),
+> [Argo CD operations](docs/argocd-gitops.md), and the [M5](docs/m5-validation.md),
+> [M6](docs/m6-validation.md), [M4](docs/m4-validation.md), and
+> [M3](docs/m3-validation.md) evidence.
 
 ## What works today
 
@@ -21,9 +24,10 @@ Minikube — with no paid cloud infrastructure.
 |---|---|
 | Task CRUD API with validation, consistent errors, OpenAPI docs | ✅ implemented + tested |
 | Liveness, readiness, and human-readable health endpoints | ✅ implemented + tested |
+| Prometheus `/metrics` endpoint with handler/method/status labels | ✅ implemented + tested (instrumentator 8.1.1) |
 | React UI with loading/error states, filters, edit/delete, health badge | ✅ implemented + tested |
 | PostgreSQL schema + Alembic migration | ✅ validated against PostgreSQL 17 |
-| Backend tests (`pytest`, 14 tests) and lint (`ruff`) | ✅ passing |
+| Backend tests (`pytest`, 18 tests) and lint (`ruff`) | ✅ passing |
 | Frontend tests (Vitest/RTL, 4 tests), lint (`oxlint`), production build | ✅ passing |
 | Dockerfiles, Compose, health checks, persistent PostgreSQL volume | ✅ implemented + validated |
 | Helm chart for frontend, backend, PostgreSQL, Services, ConfigMap, Secret, PVC, probes, resources, non-root/read-only security contexts | ✅ implemented + validated locally and on PR/main |
@@ -31,10 +35,10 @@ Minikube — with no paid cloud infrastructure.
 | GitHub Actions PR/`main` validation (backend, PostgreSQL migration + smoke, frontend, Compose) | ✅ implemented + local + remote PR/main passed |
 | Trivy filesystem, secret, and misconfiguration scan | ✅ implemented + local + remote passed; HIGH/CRITICAL gate |
 | Docker image builds + Trivy image scans (amd64/arm64) | ✅ amd64/arm64 built, scanned, and published |
-| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ trusted `main` publishes validated (M3 and M4); no `latest` |
-| Automated image-tag GitOps commit (`update-gitops`, deploy-key bypass) | ✅ active; run 48364284636 validated |
-| Argo CD GitOps (v3.6.4): adopted Helm release, automated sync, drift self-heal, Git rollback | ✅ implemented + locally validated; M5 PR pending |
-| Prometheus/Grafana monitoring | ⏳ Milestones 6–7 |
+| GHCR multi-arch publishing on `main` with `sha-<full SHA>` tags | ✅ trusted `main` publishes validated (M3–M5); no `latest` |
+| Automated image-tag GitOps commit (`update-gitops`, deploy-key bypass) | ✅ active; runs 48364284636 and 48382409383 validated |
+| Argo CD GitOps (v3.6.4): adopted Helm release, automated sync, drift self-heal, Git rollback | ✅ implemented + validated; PR #6 merged, post-merge loop verified |
+| Prometheus/Grafana monitoring, app and cluster scraping, provisioned dashboard | ✅ implemented + locally validated (M6 PR pending); app target is DOWN until the M6 image is published |
 
 ## Architecture
 
@@ -43,15 +47,19 @@ Developer ──push/PR──▶ GitHub (repo + Actions) ──▶ GHCR (immutab
                              │                              │
                              │ helm/task-board @ main       │ pull
                              ▼                              ▼
-                   Minikube: Argo CD (installed) ──▶ task-board namespace
-                                                        │
-                          ┌─────────────────────────────┼───────────────────────┐
-                          ▼                             ▼                       ▼
+                   Minikube: Argo CD ──sync──▶ task-board namespace
+                                                    │
+                          ┌─────────────────────────┼───────────────────────┐
+                          ▼                         ▼                       ▼
                      React (Nginx) ──/api──▶ FastAPI ────────────────▶ PostgreSQL
+                                                │ /metrics :8000
+                                                ▼
+                          observability namespace: Prometheus ──▶ Grafana
+                                                ▲                 (dashboard `task-board`)
                                                 │
-                                          /metrics + probes
-                                                │
-                                         Prometheus ──▶ Grafana (M6–M7)
+                          cluster metrics: kube-state-metrics, node-exporter, kubelet/cAdvisor
+
+Host: :9090 port-forward -> Prometheus; :3000 port-forward -> Grafana
 ```
 
 Argo CD v3.6.4 reconciles the chart from Git; it is not a future step. Details
@@ -65,10 +73,10 @@ application/
   frontend/    React, Vite, TypeScript, Vitest, Dockerfile, Nginx config
 docs/          Architecture, setup, milestone plans, operations
 docker/        Compose topology and local environment template
-scripts/       Shared smoke-test scripts
+scripts/       Shared smoke-test and bounded traffic scripts
 helm/          Task Board Helm chart (M4); Argo CD renders it in M5
 argocd/        Pinned Argo CD install and the task-board Application (M5)
-observability/ Prometheus/Grafana configuration (Milestone 6, planned)
+observability/ Prometheus/Grafana pinned values, namespace, and dashboard (M6)
 .github/       GitHub Actions workflows (CI, security scan, build/publish)
 ```
 
@@ -229,6 +237,62 @@ remains valid and retains the PostgreSQL PVC. See the
 [deployment guide](docs/kubernetes-deployment.md) for the full cleanup and
 troubleshooting procedure.
 
+## Monitoring with Prometheus and Grafana (M6)
+
+M6 adds a root `/metrics` endpoint to the backend
+(`prometheus-fastapi-instrumentator` 8.1.1), pinned Prometheus and Grafana
+releases in the `observability` namespace, a static scrape of the backend
+Service, cluster metrics from kube-state-metrics, node-exporter, and
+kubelet/cAdvisor, and one provisioned dashboard. The stack is implemented and locally validated on
+`m6/observability`; the PR is pending and M7 is next. There is no ingress, TLS,
+or paid observability service, and the stack has no PVC; Prometheus history is
+ephemeral.
+
+The Git-tracked backend image (`sha-ac58968…`) predates M6 and does not serve
+`/metrics`. Local validation temporarily patched the Deployment to
+`task-board-backend:m6-local`, confirmed the `task-board-backend` target UP, and
+then restored the original image. After the restore Prometheus showed 9 targets:
+8 up and 1 down, the `task-board-backend` target. That is the expected gap before
+the M6 image is published. After the M6 PR merges, the normal post-merge publish
+workflow supplies the M6 image and Argo CD syncs it, making the target UP. Do
+not leave a local image patch in place.
+
+Install the pinned releases and dashboard. The Grafana admin Secret is local
+only, and its generated password must never be echoed or committed:
+
+```bash
+kubectl apply -f observability/namespace.yaml
+GRAFANA_ADMIN_PASSWORD="$(openssl rand -base64 24)"
+kubectl -n observability create secret generic grafana-admin \
+  --from-literal=admin-user=admin \
+  --from-literal=admin-password="$GRAFANA_ADMIN_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset GRAFANA_ADMIN_PASSWORD
+
+helm repo add prometheus-community \
+  https://prometheus-community.github.io/helm-charts --force-update
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --version 31.0.2 -n observability \
+  -f observability/prometheus/values.yaml --wait --timeout 10m
+helm upgrade --install grafana oci://ghcr.io/grafana-community/helm-charts/grafana \
+  --version 14.8.0 -n observability \
+  -f observability/grafana/values.yaml --wait --timeout 10m
+kubectl apply -k observability/grafana/dashboards
+```
+
+Port-forward both Services on the host, one per terminal:
+
+```bash
+kubectl -n observability port-forward svc/prometheus-server 9090:80
+kubectl -n observability port-forward svc/grafana 3000:80
+```
+
+Prometheus is at <http://localhost:9090>; Grafana is at
+<http://localhost:3000> with datasource UID `prometheus` and dashboard UID
+`task-board`. Read the Grafana password from the Secret into a shell variable
+only. Operations and cleanup are in [the monitoring guide](docs/monitoring.md);
+observed evidence is in [the M6 validation record](docs/m6-validation.md).
+
 ## Quality checks
 
 ```bash
@@ -279,6 +343,9 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
 - [Milestone 5 execution plan](docs/milestone-5-plan.md)
 - [Argo CD operations and rollback](docs/argocd-gitops.md)
 - [M5 validation record](docs/m5-validation.md)
+- [Milestone 6 execution plan](docs/milestone-6-plan.md)
+- [Monitoring operations: Prometheus and Grafana](docs/monitoring.md)
+- [M6 validation record](docs/m6-validation.md)
 - [CI/CD operations](docs/ci-cd.md)
 - [Security policy](docs/security.md)
 - [Architecture and decisions](docs/architecture.md)
@@ -300,7 +367,11 @@ See [CI/CD operations](docs/ci-cd.md) and [security policy](docs/security.md).
   `GITHUB_TOKEN` with least-privilege, per-job permissions. The trusted `main`
   GitOps push uses only the `GITOPS_DEPLOY_KEY` write deploy key.
 - The Argo CD admin password is read into a shell variable only; it is never
-  committed, echoed, or logged.
+  committed, echoed, or logged. The Grafana admin Secret is created locally
+  outside Git and is never committed, echoed, or logged.
+- The M6 observability stack uses `emptyDir` storage and ClusterIP Services: no
+  PVC, ingress, TLS, LoadBalancer, or paid resource. Prometheus and Grafana
+  access is port-forward only.
 - No paid runners: CI/CD uses standard GitHub-hosted runners, including native
   arm64 runners for public repositories. Argo CD runs non-HA on local Minikube
   and adds no paid resource.

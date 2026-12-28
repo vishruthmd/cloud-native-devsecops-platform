@@ -1,20 +1,32 @@
 # Milestone 5 — Argo CD GitOps Execution Plan
 
-Status: **complete locally** — implemented and validated on 2026-12-09; PR pending
+Status: **complete and merged** — implemented and locally validated on
+2026-12-09; PR #6 merged and post-merge loop verified
 
 Branch: `m5/argocd-gitops`
 
 ## Outcome (2026-12-09)
 
-M5 was implemented and locally validated on `m5/argocd-gitops`; the PR is
-pending. Argo CD v3.6.4 was installed non-HA in `argocd`, and the Application
-adopted the existing `task-board` Helm release with eight tracked resources and
-the 1 GiB PVC preserved. Git sync, drift/self-heal, and Git rollback were
-observed, ending `Synced`/`Healthy` on `main` at `5f59a7e`. Local checks
+M5 was implemented and locally validated on `m5/argocd-gitops`, then merged as
+[PR #6](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/6) at
+`2026-12-09T19:09:01Z` (merge commit `ac58968`). All nine check runs on head
+`fe053f5` passed, including the eight required checks. Argo CD v3.6.4 was
+installed non-HA in `argocd`, and the Application adopted the existing
+`task-board` Helm release with eight tracked resources and the 1 GiB PVC
+preserved. Git sync, drift/self-heal, and Git rollback were observed, ending the
+pre-merge phase `Synced`/`Healthy` on `main` at `5f59a7e`. Local checks
 (`helm lint`, `helm template`, actionlint, Trivy filesystem scan, the Argo CD
-Application server dry-run, and the final CRUD smoke) passed. The M5 merge and
-the post-merge publish-to-sync loop remain pending owner actions. Evidence is in
-[m5-validation.md](m5-validation.md); the operations guide is
+Application server dry-run, and the final CRUD smoke) passed.
+
+The post-merge loop was then verified: CI run 48382408956, Security Scan run
+48382408970, and Build and Publish run 48382409383 all succeeded on `ac58968`;
+Build and Publish created bot commit `7bbcf94`, which changed only
+`helm/task-board/values.yaml`, set both tags to `sha-ac589686…`, and triggered
+zero workflow runs. Argo CD history ID 4 synced `main (7bbcf94)` at
+`19:10:54Z`; the Application is `Synced`/`Healthy` at `7bbcf94` with both
+deployments `1/1` on `sha-ac589686…` and the PVC `Bound` at 1Gi. CRUD smoke
+passed after the rollout, and the final status was observed at `19:12:19Z`.
+Evidence is in [m5-validation.md](m5-validation.md); the operations guide is
 [argocd-gitops.md](argocd-gitops.md).
 
 This plan installs Argo CD v3.6.4 in the existing Minikube cluster, adopts the
@@ -545,10 +557,11 @@ separate pre-merge local evidence from post-merge GitHub evidence.
 | Helm and Argo both appear to own the release. | Freeze Helm writes after adoption; keep history; no `helm upgrade`, `rollback`, or `uninstall` without approval. |
 | M5 merge cannot verify the publish loop. | Use the next non-ignored push or an approved manual dispatch; keep it post-merge evidence. |
 
-Owner actions: open/merge the M5 PR; after merge, verify the first publish bot
-commit auto-syncs and triggers no rebuild; approve only if a destructive clean
-reinstall becomes necessary; no credential or admin action is expected because
-the repo is public; do not change the eight checks or the deploy-key bypass.
+Owner actions: complete. The M5 PR was merged in GitHub by the owner; after
+merge, the first publish bot commit auto-synced without a rebuild. Approve only
+if a destructive clean reinstall becomes necessary; no credential or admin
+action is expected because the repo is public; do not change the eight checks or
+the deploy-key bypass.
 
 ## 12. Definition of done
 
@@ -562,7 +575,8 @@ the repo is public; do not change the eight checks or the deploy-key bypass.
 - [x] All five FR-07 checks are observed, ending `Synced`/`Healthy` on `main`
       with `sha-29d01e4…`.
 - [x] The image-tag loop is documented with existing evidence and a clearly
-      separated pending post-merge check.
+      separated post-merge check, now verified in
+      [m5-validation.md](m5-validation.md).
 - [x] `docs/argocd-gitops.md`, `docs/m5-validation.md`, `docs/ci-cd.md`,
       `docs/architecture.md`, `docs/implementation-plan.md`, `README.md`, and
       stale M4/dormant statements are updated.
@@ -570,10 +584,13 @@ the repo is public; do not change the eight checks or the deploy-key bypass.
       the Application server dry-run, kustomize render, `make ci-lint`, and
       `make scan-fs` pass.
 - [x] No secrets, paid resources, ingress/TLS, or branch-protection changes.
-- [ ] The branch is pushed, the owner has the PR link, and all eight required
-      checks pass before merge.
-- [ ] After merge, the first post-merge publish bot commit auto-syncs and
-      triggers no rebuild.
+- [x] The branch is pushed, the owner has the PR link, and all eight required
+      checks pass before merge. PR #6 merged at `2026-12-09T19:09:01Z`; all nine
+      check runs on head `fe053f5` passed, including the eight required checks.
+- [x] After merge, the first post-merge publish bot commit auto-syncs and
+      triggers no rebuild. Bot commit `7bbcf94` triggered zero runs and Argo CD
+      synced `main (7bbcf94)` at `19:10:54Z`, ending `Synced`/`Healthy` with both
+      deployments on `sha-ac589686…`.
 
 ## 13. Commit sequence
 

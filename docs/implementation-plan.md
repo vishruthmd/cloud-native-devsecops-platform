@@ -4,25 +4,58 @@ This is the working plan for the Cloud-Native DevSecOps Delivery Platform. It
 mirrors the PRD milestones, records decisions, and states what has actually been
 validated. Update it whenever a milestone changes.
 
-## Current status snapshot (2026-12-09)
+## Current status snapshot (2026-12-10)
 
-- Milestones 1–4 are complete and validated end-to-end. M4 merged as PR #3 at
+- Milestones 1–5 are complete and merged; M6 is implemented and locally
+  validated on `m6/observability` with its PR pending. M4 merged as PR #3 at
   `b46175fa4493ffb0f56ea9460216051fc65e758c`; the `main` CI, Security Scan, and
   Build and Publish runs passed, including the required `helm` check. The
-  deploy-key GitOps path is now active: `GITOPS_UPDATE_ENABLED=true`, Build and
+  deploy-key GitOps path is active: `GITOPS_UPDATE_ENABLED=true`, Build and
   Publish run
   [48364284636](https://github.com/vishruthmd/cloud-native-devsecops-platform/actions/runs/48364284636)
   passed `Update GitOps values`, and bot commit
   `5f59a7e82445df2336eb446d504fb6f334778493` set both image tags to
-  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`. M5 is complete and locally
-  validated on 2026-12-09; the PR is pending. Argo CD v3.6.4 (non-HA) is
-  installed in namespace `argocd`; its `task-board` Application adopted the
-  existing Helm release, and the final state is `Synced`/`Healthy` on `main` at
-  `5f59a7e`, with Git sync, drift self-heal, and Git rollback passed locally.
-  Evidence: [m5-validation.md](m5-validation.md),
-  [argocd-gitops.md](argocd-gitops.md), and
-  [milestone-5-plan.md](milestone-5-plan.md). The repository is public at
+  `sha-29d01e48b4a3c08a9084aa1cbbea1c314af9de40`.
+- M5 merged as [PR #6](https://github.com/vishruthmd/cloud-native-devsecops-platform/pull/6)
+  at `2026-12-09T19:09:01Z`, merge commit
+  `ac589686fc59ccfa1cbd1dbcde8e06a8acee7a35`; all nine check runs on head
+  `fe053f5` passed, including the eight required checks. Post-merge CI run
+  48382408956, Security Scan run 48382408970, and Build and Publish run
+  48382409383 all succeeded. The publish created bot commit `7bbcf94`, which
+  changed only `helm/task-board/values.yaml`, set both tags to
+  `sha-ac589686…`, and triggered zero workflow runs. Argo CD history ID 4
+  synced `main (7bbcf94)` at `19:10:54Z`; the Application is
+  `Synced`/`Healthy` at `7bbcf94`, both deployments are `1/1` on
+  `sha-ac589686…`, the PVC is `Bound` at 1Gi, and the final CRUD smoke passed at
+  `19:12:19Z`. Argo CD v3.6.4 (non-HA) is installed in namespace `argocd`; its
+  `task-board` Application adopted the existing Helm release, and the pre-merge
+  Git sync, drift self-heal, and Git rollback demos passed. Evidence:
+  [m5-validation.md](m5-validation.md), [argocd-gitops.md](argocd-gitops.md),
+  and [milestone-5-plan.md](milestone-5-plan.md). The repository is public at
   <https://github.com/vishruthmd/cloud-native-devsecops-platform>.
+- M6 is implemented and locally validated on `m6/observability` (2026-12-09);
+  the PR is pending and M7 is next. The backend exposes root `/metrics` through
+  `prometheus-fastapi-instrumentator` 8.1.1 with `handler`, `method`, and
+  `status` labels, excluding `/metrics`, `/api/health/live`, and
+  `/api/health/ready`; four metrics tests cover the endpoint and exclusions, and
+  all 18 backend tests pass. The split observability stack runs in namespace
+  `observability`: `prometheus` chart 31.0.2 (Prometheus v3.16.0,
+  kube-state-metrics 9.1.1/v2.20.0, node-exporter 6.0.0/v1.13.1) and `grafana`
+  chart 14.8.0 (Grafana 13.4.0), with no Alertmanager, Pushgateway, or PVC and
+  all pods Ready with 0 restarts. The static `task-board-backend` job scrapes
+  `task-board-backend.task-board.svc.cluster.local:8000/metrics`; the target was
+  UP during local-image validation. Dashboard UID `task-board` has eight panels
+  on datasource UID `prometheus` and returned real data. A bounded traffic run
+  completed 86 iterations (86 created, 86 deleted, 0 errors, 0 leftovers);
+  PromQL showed about 1.7 req/s, p95 0.095s, 4xx about 0.284/s, 0 restarts,
+  backend pod memory about 181MB, and observability memory about 545MB. The
+  final local pre-merge Argo state, observed at `2026-12-09T20:26:30Z`, is
+  `Synced`/`Healthy` at `7bbcf94`, with backend/frontend 1/1 on
+  `sha-ac58968…` and the 1Gi PVC `Bound`. After the local image was restored,
+  the pre-merge app metrics target is DOWN until the M6 image is published.
+  Evidence: [m6-validation.md](m6-validation.md),
+  [monitoring.md](monitoring.md), and
+  [milestone-6-plan.md](milestone-6-plan.md).
 - M3 was merged as PR #1 at `3b6ba4b`. PR checks, the trusted `main` publish, the
   multi-arch GHCR manifests, anonymous pulls, and both public package pages are
   verified. Full evidence is in [m3-validation.md](m3-validation.md).
@@ -45,14 +78,18 @@ validated. Update it whenever a milestone changes.
   1 GiB, CRUD smoke passed through port-forward, and data survived PostgreSQL
   pod deletion and pod/namespace cleanup. The M4 images also published from
   `main` with amd64/arm64 indexes and anonymous pulls verified.
-- Next: M6 Prometheus and Grafana monitoring. The M5 PR merge and the first
-  post-merge publish-to-Argo sync are pending owner actions; the deploy-key
-  GitOps push path is active.
+- Next: M7 hardening and presentation after the M6 PR is merged and its
+  post-merge publish is verified. M6 local validation is complete; the pending
+  sequence is build-publish of the metrics image, bot commit, Argo CD sync, and
+  the `task-board-backend` target returning UP with dashboard data. The M5
+  merge and post-merge publish-to-Argo sync are complete and verified, and the
+  deploy-key GitOps push path remains active.
 
 ## 1. Repository state and assumptions
 
 - The repository started empty apart from the PRD and is now a Git repository
-  on `main` with Milestones 1–4 complete and validated end-to-end.
+  on `main` with Milestones 1–5 complete and merged and M6 implemented and
+  locally validated (PR pending).
 - Application code and deployment configuration live in **one repository**
   under separate directories (allowed by PRD §7.2).
 - Host used for implementation: Linux Mint 22.3, 15 GiB RAM, Python 3.12, uv
@@ -82,9 +119,9 @@ Argo CD (Minikube) watches helm/task-board → applies Helm release
   ├─ backend Deployment/Service (uv, non-root, probes, /metrics)
   ├─ PostgreSQL StatefulSet/Deployment + PVC + Service
   ├─ ConfigMap, Secret references, NetworkPolicies (optional)
-  └─ Prometheus scrape annotations/ServiceMonitor
+  └─ Prometheus static scrape of the backend Service
 
-Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
+Prometheus + Grafana (split charts, Helm bootstrap; D41–D42)
 ```
 
 ### Decisions
@@ -130,6 +167,10 @@ Prometheus + Grafana (kube-prometheus-stack or split charts; final choice in M6)
 | D37 | M5 adopted the existing `task-board` Helm release instead of running `helm uninstall`; the live resources already carry the matching `app.kubernetes.io/instance=task-board` tracking label, and the 1 GiB PVC was preserved | Avoids an outage and any risk to PostgreSQL data; Helm history stays as an audit record while Argo CD becomes the operational owner |
 | D38 | The Application tracks `main` with automated prune and self-heal; pre-merge demos use a temporary `m5/gitops-demo` branch and a live-only `targetRevision`/`selfHeal` patch | `main` is protected, and the live patch is never committed; the committed manifest stays on `main` |
 | D39 | Argo CD is reached through `kubectl port-forward` on host port 8081; the public repository is cloned anonymously over HTTPS with no Argo credential, and Argo CD does not manage its own installation | No public UI, ingress, or extra secret; 8081 avoids the frontend's 8080; no app-of-apps keeps bootstrap ownership explicit |
+| D40 | Use `prometheus-fastapi-instrumentator` 8.1.1 to expose root `/metrics` with `handler`, `method`, and `status` labels; exclude `/metrics`, `/api/health/live`, and `/api/health/ready`; cover the endpoint and exclusions with four tests | Standard FastAPI instrumentation without a sidecar; exclusions avoid self-counting and probe noise; all 18 backend tests pass |
+| D41 | Use the split `prometheus-community/prometheus` 31.0.2 chart (Prometheus v3.16.0, kube-state-metrics 9.1.1, node-exporter 6.0.0) and `grafana-community/grafana` 14.8.0 (Grafana 13.4.0), bootstrapped with Helm; no Prometheus Operator/CRDs, Alertmanager, or Pushgateway | Fits the 2 CPU/4 GiB single node, avoids operator/CRD overhead, and omits alerting components with no M6 use; both are maintained charts |
+| D42 | Tune resources and use no PVCs: Prometheus emptyDir 1Gi with 24h retention, Grafana without persistence, dashboard ConfigMap via the Grafana sidecar, and fixed datasource UID `prometheus` | Keeps the stack within the measured memory and storage budget and makes the dashboard reproducible; history is intentionally ephemeral |
+| D43 | Pre-merge validation temporarily used local backend image `task-board-backend:m6-local` with a live-only backend patch and Argo self-heal paused, then restored the pre-M6 image and self-heal; the published M6 image will replace it after merge | The branch image is not published and `main` is protected; the temporary tag is never committed, and the post-merge build-publish, bot commit, and Argo sync should then make the app target UP |
 
 ## 3. Milestones
 
@@ -387,15 +428,23 @@ helm uninstall task-board -n task-board
 
 Exit criteria met: app Ready in Minikube via Helm; FR-06. M4 is complete.
 
-### Milestone 5 — Argo CD GitOps ✅ complete locally (PR pending)
+### Milestone 5 — Argo CD GitOps ✅ complete and merged (post-merge verified)
 
 - [x] Install Argo CD in Minikube; document admin access safely (no public UI).
 - [x] `argocd/applications`: Application pointing at `helm/task-board`.
 - [x] Demonstrate sync, drift detection, reconciliation, and Git rollback.
 - [x] Document the active image-tag update flow and loop prevention.
+- [x] Merge PR #6 after all nine check runs on head `fe053f5` passed, including
+      the eight required checks; merge commit `ac58968` at
+      `2026-12-09T19:09:01Z`.
+- [x] Verify the post-merge loop: runs 48382408956, 48382408970, and 48382409383
+      succeeded; bot commit `7bbcf94` touched only the values file, set both tags
+      to `sha-ac589686…`, and triggered zero runs; Argo CD synced
+      `main (7bbcf94)` (`Synced`/`Healthy`) with both deployments `1/1` and the
+      PVC `Bound`.
 
-Exit criteria met locally on 2026-12-09: a Git change produced the expected
-cluster state; FR-07.
+Exit criteria met: a Git change produced the expected cluster state; FR-07. M5
+is merged and post-merge verified on 2026-12-09.
 
 #### M5 local validation (2026-12-09)
 
@@ -430,21 +479,83 @@ cluster state; FR-07.
   [argocd-gitops.md](argocd-gitops.md). Plan:
   [milestone-5-plan.md](milestone-5-plan.md).
 
-Pending owner actions:
+Post-merge verification (2026-12-09):
 
-- [ ] Merge the M5 PR after all eight required checks pass.
-- [ ] Confirm the first post-merge bot commit auto-syncs in Argo CD with no
-      rebuild, and record it as post-merge evidence.
+- [x] PR #6 merged by the owner at `19:09:01Z`; all nine check runs on head
+      `fe053f5` passed, including the eight required checks.
+- [x] Post-merge CI run 48382408956, Security Scan run 48382408970, and Build
+      and Publish run 48382409383 succeeded on `ac58968`; all Build and Publish
+      jobs passed, including `Update GitOps values`.
+- [x] Bot commit `7bbcf94` changed only `helm/task-board/values.yaml`, set both
+      tags to `sha-ac589686…`, and triggered zero workflow runs.
+- [x] Argo CD history ID 4 is `main (7bbcf94)` at `19:10:54Z`; the Application
+      is `Synced`/`Healthy` at `7bbcf94` with both deployments `1/1` on
+      `sha-ac589686…` and PVC `data-task-board-postgresql-0` `Bound` at 1Gi.
+- [x] CRUD smoke passed after the rollout against `http://127.0.0.1:18080/api`;
+      final status observed at `19:12:19Z`. No direct push to `main` was made by
+      us; the owner performed the merge in GitHub.
 
-### Milestone 6 — Prometheus and Grafana ⏳
+### Milestone 6 — Prometheus and Grafana ⏳ locally validated, PR pending
 
-- [ ] Backend `/metrics` with request count/latency/error rate (`prometheus-fastapi-instrumentator`).
-- [ ] Install Prometheus/Grafana with maintained charts; scrape app + cluster.
-- [ ] Dashboard panels: pod readiness/restarts, CPU/memory, request rate,
-      latency, error rate; verify real data with generated traffic.
-- [ ] Document access and cleanup; measure resource footprint.
+- [x] Backend `/metrics` with request count/latency/error rate
+      (`prometheus-fastapi-instrumentator` 8.1.1): root endpoint,
+      `handler`/`method`/`status` labels, probes and `/metrics` excluded, four
+      metrics tests, and 18 backend tests passing.
+- [x] Install Prometheus/Grafana with maintained charts and scrape the app and
+      cluster: `prometheus` 31.0.2 (Prometheus v3.16.0, KSM 9.1.1, node-exporter
+      6.0.0) and `grafana` 14.8.0 (Grafana 13.4.0) in `observability`; no
+      Alertmanager, Pushgateway, or PVC; all pods Ready with 0 restarts.
+- [x] Dashboard panels for readiness/restarts, CPU/memory, request rate,
+      latency, errors, and target health; dashboard UID `task-board` has eight
+      panels on datasource UID `prometheus` and returned real data.
+- [x] Generate bounded CRUD traffic and verify cleanup: 86 iterations, 86
+      created, 86 deleted, 0 errors, and 0 leftovers.
+- [x] Document access and cleanup and measure the resource footprint:
+      [monitoring.md](monitoring.md); traffic and PromQL evidence are in the
+      local validation subsection and [m6-validation.md](m6-validation.md).
+- [ ] M6 PR open/merge and post-merge verification (pending): publish the
+      metrics image, confirm the bot commit, Argo CD sync, target UP, and
+      dashboard data.
+- [ ] Delete the `m6/observability` branch after merge (pending).
 
-Exit criteria: Grafana shows real metrics; FR-08 met.
+Exit criteria: Grafana shows real metrics; FR-08 met locally. M6 is implemented
+and locally validated on 2026-12-09; merge and post-merge verification remain
+pending.
+
+#### M6 local validation (2026-12-09)
+
+Observed on the existing Minikube v1.39.0/Kubernetes v1.37.0 cluster:
+
+- Backend: `uv lock` and ruff passed; 18 pytest tests passed, including four
+  metrics tests. Root `/metrics` exposes
+  `http_requests_total`, `http_request_duration_seconds`, and
+  `http_requests_inprogress` with `handler`/`method`/`status` labels and omits
+  the excluded probes and `/metrics`.
+- Stack: Helm `prometheus` chart 31.0.2 (Prometheus v3.16.0; KSM 9.1.1/v2.20.0;
+  node-exporter 6.0.0/v1.13.1) and `grafana` chart 14.8.0 (Grafana 13.4.0). No
+  Alertmanager, Pushgateway, or observability PVC; all pods Ready with 0
+  restarts.
+- Scrape and dashboard: the static `task-board-backend` job targets
+  `task-board-backend.task-board.svc.cluster.local:8000/metrics`; it was UP
+  during local-image validation. Grafana API queries returned real data for
+  datasource UID `prometheus` and dashboard UID `task-board` (8 panels).
+- Traffic: 86 iterations / 86 created / 86 deleted / 0 errors / 0 leftovers;
+  PromQL showed about 1.7 req/s, p95 0.095s, 4xx about 0.284/s, 0 restarts,
+  backend pod memory about 181MB, and observability memory about 545MB.
+- Resources and final state: the Minikube container measured 2.712GiB/4GiB
+  during validation and 2.186GiB/4GiB final; node requests 1290m/1244Mi and
+  limits 2200m/2332Mi; no OOM and no observability PVCs. The final status at
+  `2026-12-09T20:26:30Z` was Argo CD `Synced`/`Healthy` at `7bbcf94`,
+  backend/frontend 1/1 on `sha-ac58968…`, and the 1Gi PVC `Bound`.
+- Checks: Helm template/lint with `--kube-version 1.37.0`, dashboard server
+  dry-run, actionlint, Trivy filesystem scan (0), Trivy image scan (0), and the
+  final CRUD smoke passed.
+- Image caveat: validation used `task-board-backend:m6-local` with a temporary
+  live-only backend patch and Argo self-heal paused, then restored the pre-M6
+  image and self-heal. The local tag was never committed. The app metrics
+  target is therefore DOWN until the M6 image is published after merge.
+- Evidence: [m6-validation.md](m6-validation.md), [monitoring.md](monitoring.md),
+  and [milestone-6-plan.md](milestone-6-plan.md).
 
 ### Milestone 7 — Hardening and presentation ⏳
 
@@ -474,14 +585,19 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | Minikube deploy | `helm upgrade --install task-board helm/task-board -n task-board --create-namespace --wait`; `kubectl get pods,pvc -n task-board` | every chart/image change, M4+ |
 | Cluster smoke | `scripts/smoke-api.sh` through `kubectl port-forward` | every helm deploy, M4+ |
 | PVC persistence | delete `task-board-postgresql-0`, wait Ready, fetch the task; `helm uninstall` retains the PVC | M4+ |
-| GitOps | `argocd app get task-board`; Git demo commit/revert, scale drift, self-heal, Git rollback; `./scripts/smoke-api.sh` | verified 2026-12-09: `Synced`/`Healthy`, all demos and the final smoke passed |
-| Monitoring | Prometheus targets UP; Grafana panels populated | M6+ |
+| GitOps | `argocd app get task-board`; Git demo commit/revert, scale drift, self-heal, Git rollback; `./scripts/smoke-api.sh` | verified 2026-12-09: pre-merge demos and final smoke passed, PR #6 merged at `ac58968`, post-merge bot commit `7bbcf94` auto-synced with zero runs, final state `Synced`/`Healthy` at `7bbcf94` |
+| Monitoring | Prometheus `task-board-backend` target UP during local-image validation; Grafana datasource `prometheus` and dashboard `task-board` (8 panels) showed real data after an 86-iteration traffic run | verified 2026-12-09; app target DOWN pre-merge until the M6 image is published |
 
 ## 5. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Minikube memory pressure (2 CPU/4 GiB profile on a 15 GiB host) | run only the app and Argo CD; measure Argo CD usage before choosing the M6 monitoring packaging; rebuild images sequentially |
+| Minikube memory pressure (2 CPU/4 GiB profile on a 15 GiB host) | M6 measured the Minikube container at 2.712GiB/4GiB during validation and 2.186GiB/4GiB final; observability used about 545MB. The tuned split stack fits but headroom is limited: keep the profile, rebuild images sequentially, watch OOM events, and do not add Alertmanager, Pushgateway, or a PVC without measuring |
+| App metrics target DOWN until the M6 image is published | The target was UP only with local image `task-board-backend:m6-local` and a temporary live-only patch; after restoring the pre-M6 image it is DOWN. After merge, verify build-publish publishes the metrics image, the bot commit updates `helm/task-board/values.yaml`, Argo CD syncs it, and the target returns UP before closing M6 |
+| Ephemeral metrics history | Prometheus uses emptyDir 1Gi with 24h retention and Grafana has no persistence; scrape config and dashboard are in Git, but history is lost on restart and no long-term retention is claimed |
+| Grafana chart deprecation | Use `grafana-community/grafana` 14.8.0 (Grafana 13.4.0), not the deprecated `grafana/grafana` 10.5.15; recheck the pin and Kubernetes v1.37 compatibility before upgrades |
+| No `kubectl top`/Metrics API | The addon is unavailable, so resource evidence uses `docker stats` and cAdvisor PromQL; do not claim `kubectl top` output |
+| No ingress/TLS for observability | Prometheus and Grafana are ClusterIP-only and reached through `kubectl port-forward` (9090/3000, fallbacks 19090/13000); no ingress, LoadBalancer, TLS, or public exposure |
 | Minikube/Helm install requires sudo or new packages | explicit approval before host changes; document manual steps |
 | PVC/hostPath permissions | StatefulSet uses fsGroup 999; non-root writes validated on the PVC; document cleanup and reinstall |
 | Migration ordering | init containers wait for `pg_isready`, then run `alembic upgrade head` before the API starts; one backend replica in M4 |
@@ -496,7 +612,7 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 | arm64 runner availability | use native `ubuntu-24.04-arm`; keep a documented amd64 fallback; per-platform caches and timeouts |
 | GHCR package visibility not inherited | verify package settings after the first publish; set both packages public manually if needed |
 | Branch-protection GitOps push | Active M5 path: `GITOPS_DEPLOY_KEY` is a repository-scoped write deploy key, and **Deploy keys** is on the `main` ruleset bypass with mode **Always**; the old classic rule was removed. Residual risk: any write deploy key can bypass the ruleset, so keep the deploy-key list small and rotate on exposure |
-| Helm/Argo CD compatibility | verified 2026-12-09: Argo CD v3.6.4 on Kubernetes v1.37 rendered and adopted the chart with eight resources and no diff or immutable-field errors; re-validate before chart or Argo CD upgrades |
+| Helm/Argo CD compatibility | still verified 2026-12-09 for M6: Argo CD v3.6.4 on Kubernetes v1.37 rendered and adopted the chart with eight resources and no diff or immutable-field errors; both M6 charts also linted/templated with `--kube-version 1.37.0`; re-validate before chart or Argo CD upgrades |
 | Workflow pin drift | re-check action/tool tags and SHAs before workflow changes; `actionlint`; Dependabot deferred to M7 |
 
 ## 6. Decisions requiring owner approval
@@ -520,11 +636,23 @@ Exit criteria: Grafana shows real metrics; FR-08 met.
 5. **`helm` required check (complete).** The CI job exists and was added to
    branch protection after the M4 PR passed; `helm` is the eighth required
    check.
-6. **M5 PR merge and post-merge verification (pending).** Open and merge
-   `m5/argocd-gitops` after the eight required checks pass. After the merge,
-   confirm the first `build-publish` bot commit changes only
-   `helm/task-board/values.yaml`, triggers no rebuild, and auto-syncs in Argo CD
-   with the live image tags matching that commit. Until then, M5 evidence is
-   pre-merge and local only.
-7. **Monitoring packaging**: kube-prometheus-stack vs separate Prometheus and
-   Grafana charts (choose in M6 based on measured RAM).
+6. **M5 PR merge and post-merge verification (complete).** PR #6 merged at
+   `2026-12-09T19:09:01Z` (merge commit `ac58968`) after all nine check runs on
+   head `fe053f5` passed. The post-merge publish created bot commit `7bbcf94`,
+   which changed only `helm/task-board/values.yaml`, triggered no rebuild, and
+   auto-synced in Argo CD as `main (7bbcf94)` at `19:10:54Z`; the Application is
+   `Synced`/`Healthy` with live image tags matching that commit. M6 monitoring
+   decisions are recorded as D40–D43.
+7. **Monitoring packaging (decided).** M6 uses the split
+   `prometheus-community/prometheus` 31.0.2 and
+   `grafana-community/grafana` 14.8.0 charts bootstrapped by Helm (D41–D42); no
+   further packaging approval is needed. Moving observability under Argo CD
+   remains an optional future follow-up.
+8. **M6 PR open/merge and post-merge verification (pending).** Open the M6 PR,
+   confirm the eight required checks pass, and merge it. Expected sequence:
+   Build and Publish publishes the backend image containing `/metrics`, the bot
+   commit updates `helm/task-board/values.yaml`, Argo CD syncs it, and the
+   `task-board-backend` target becomes UP with dashboard data. No credential or
+   admin action is expected; the `grafana-admin` Secret is local-only and not in
+   Git. Record the run ID, bot SHA, Argo revision, target health, and dashboard
+   query result. Deleting `m6/observability` after merge is also pending.

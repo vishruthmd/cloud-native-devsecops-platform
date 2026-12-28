@@ -1,0 +1,67 @@
+# Prometheus values for prometheus-community/prometheus 31.0.2.
+# Tuned for the single-node Minikube profile; no persistence.
+
+# Alerting is out of scope for M6, and Pushgateway has no producer.
+alertmanager:
+  enabled: false
+
+prometheus-pushgateway:
+  enabled: false
+
+# The chart keeps a pushgateway scrape job in its scrapeConfigs map even when
+# the subchart is disabled; drop it so no pushgateway target is rendered.
+scrapeConfigs:
+  prometheus-pushgateway:
+    enabled: false
+
+# Cluster-state and node metrics stay enabled; they back the workload panels.
+kube-state-metrics:
+  enabled: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+prometheus-node-exporter:
+  enabled: true
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+server:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # Ephemeral storage with a size cap and a one-day retention window.
+  persistentVolume:
+    enabled: false
+  emptyDir:
+    sizeLimit: 1Gi
+  retention: 24h
+
+  global:
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    evaluation_interval: 15s
+
+# Static scrape of the Task Board backend Service.
+# The split chart has no Prometheus Operator/CRDs, so no ServiceMonitor is used.
+extraScrapeConfigs: |
+  - job_name: task-board-backend
+    metrics_path: /metrics
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - task-board-backend.task-board.svc.cluster.local:8000
