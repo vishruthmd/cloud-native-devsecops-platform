@@ -12,11 +12,17 @@ persistence:
 
 resources:
   requests:
-    cpu: 50m
-    memory: 128Mi
-  limits:
-    cpu: 200m
+    cpu: 100m
     memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+# Grafana 13 runs plugin/migration work at startup; the 1s default probe
+# timeout is too tight on a single-node cluster and causes readiness flaps.
+readinessProbe:
+  timeoutSeconds: 5
+  failureThreshold: 6
 
 # Internal ClusterIP only; access is via kubectl port-forward.
 service:
