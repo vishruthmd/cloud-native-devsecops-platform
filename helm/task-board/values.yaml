@@ -8,7 +8,7 @@ backend:
     repository: ghcr.io/vishruthmd/cloud-native-devsecops-platform/backend
     # CI replaces this with the immutable sha-<commit> tag published by the
     # build workflow. Never change it to "latest" in Git.
-    tag: sha-84604ea1bc2567ca89b6bfedcffea2d06423d454
+    tag: sha-36055b66b0dfbba23a28bdc087aff04a7ab484a4
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -51,7 +51,7 @@ frontend:
     repository: ghcr.io/vishruthmd/cloud-native-devsecops-platform/frontend
     # CI replaces this with the immutable sha-<commit> tag published by the
     # build workflow. Never change it to "latest" in Git.
-    tag: sha-84604ea1bc2567ca89b6bfedcffea2d06423d454
+    tag: sha-36055b66b0dfbba23a28bdc087aff04a7ab484a4
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
